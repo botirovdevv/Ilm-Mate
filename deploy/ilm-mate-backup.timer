@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Ilm-Mate backup daily at 04:00 Tashkent
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Tashkent
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

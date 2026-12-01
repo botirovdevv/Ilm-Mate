@@ -47,10 +47,11 @@ export default async function LocaleLayout({
       suppressHydrationWarning
       className={`${sans.variable} ${mono.variable} h-full antialiased`}
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-      </head>
+      {/* No explicit <head>: Next hoists metadata itself. With a <head> element in the client tree, a
+          hydration pass interrupted inside it left React's cursor in <head> and the body failed to hydrate
+          (intermittent #418). The theme script runs first thing in <body>, still before any content paints. */}
       <body className="min-h-full bg-background text-foreground">
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <NextIntlClientProvider>
           <AppProviders>{children}</AppProviders>
         </NextIntlClientProvider>

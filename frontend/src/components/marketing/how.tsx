@@ -95,7 +95,8 @@ function Scene({ i }: { i: number }) {
             Google orqali davom etish
           </div>
           <div className="flex h-11 items-center gap-2 rounded-xl border border-m-line-strong px-3.5 text-[14px] text-m-ink">
-            <Mail className="size-4 text-m-muted" /> aziz@gmail.com
+            <Mail className="size-4 text-m-muted" /> {/* <wbr /> keeps Cloudflare's email obfuscation from rewriting this demo text (it broke hydration). */}
+            aziz<wbr />@gmail.com
           </div>
         </div>
         <div className="m-bounce-in rounded-2xl bg-m-card p-5 shadow-m" style={{ animationDelay: "120ms" }}>
