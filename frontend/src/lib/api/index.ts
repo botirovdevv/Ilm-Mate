@@ -16,6 +16,11 @@ import { ALL_QUESTIONS, QUESTIONS_BY_SUBJECT, questionById } from "@/mocks/quest
 import { listDuelRecords, type DuelRecord } from "@/lib/realtime/duel-records";
 import { SEED_DUELS } from "@/mocks/db/world";
 import { useSession } from "@/lib/stores/session-store";
+import { USE_BACKEND } from "@/lib/backend";
+import {
+  useDuelHistoryServer, useLeaderboardServer, useMeServer, useUserServer,
+  type LeaderboardRow, type LeaderboardScope,
+} from "./server";
 
 export { USERS, ME_ID, userById, userByUsername, BADGES, FEED, NOW, SEED_COMMUNITIES as COMMUNITIES, SEED_TOURNAMENTS as TOURNAMENTS, questionById, ALL_QUESTIONS, QUESTIONS_BY_SUBJECT, SUBJECT_IDS };
 export type { MockUser };
@@ -24,8 +29,12 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 const db = () => useDb.getState();
 
 // ---------- Users ----------
+// Profile / home / leaderboard hooks: real REST calls when NEXT_PUBLIC_USE_MOCK=0 (see ./server.ts),
+// mock DB otherwise. The choice is fixed at module load, so the hook call order never changes.
+
 /** The signed-in user, with the live rating from the session store merged in. */
-export function useMe(): MockUser {
+export const useMe: () => MockUser = USE_BACKEND ? useMeServer : useMeMock;
+function useMeMock(): MockUser {
   const session = useSession((s) => s.user);
   return useMemo(() => {
     const base = USERS[0];
@@ -36,16 +45,20 @@ export function useMe(): MockUser {
   }, [session.rating]);
 }
 
-export function useUser(username: string) {
-  const me = useMe();
+export const useUser: (username: string) => MockUser | undefined = USE_BACKEND ? useUserServer : useUserMock;
+function useUserMock(username: string) {
+  const me = useMeMock();
   if (username === "me" || username === me.username) return me;
   return userByUsername(username);
 }
 
 // ---------- Leaderboard ----------
-export type LeaderboardScope = "all" | "region" | "friends" | "weekly";
-export function useLeaderboard(subjectId: string, scope: LeaderboardScope, region?: string) {
-  const me = useMe();
+export type { LeaderboardScope, LeaderboardRow };
+export const useLeaderboard: (subjectId: string, scope: LeaderboardScope, region?: string) => LeaderboardRow[] = USE_BACKEND
+  ? useLeaderboardServer
+  : useLeaderboardMock;
+function useLeaderboardMock(subjectId: string, scope: LeaderboardScope, region?: string): LeaderboardRow[] {
+  const me = useMeMock();
   const friendships = useDb((s) => s.friendships);
   return useMemo(() => {
     const friends = new Set(friendships.filter((f) => f.status === "accepted").map((f) => f.userId));
@@ -67,7 +80,8 @@ export function useLeaderboard(subjectId: string, scope: LeaderboardScope, regio
 // ---------- Duels ----------
 const SEED_SORTED = [...SEED_DUELS].sort((a, b) => b.finishedAt - a.finishedAt);
 /** Seeded history renders on the server; locally played duels are merged in after mount. */
-export function useDuelHistory(limit?: number): DuelRecord[] {
+export const useDuelHistory: (limit?: number) => DuelRecord[] = USE_BACKEND ? useDuelHistoryServer : useDuelHistoryMock;
+function useDuelHistoryMock(limit?: number): DuelRecord[] {
   const [list, setList] = useState<DuelRecord[]>(SEED_SORTED);
   useEffect(() => setList(listDuelRecords()), []);
   return limit ? list.slice(0, limit) : list;

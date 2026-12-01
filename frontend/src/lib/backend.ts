@@ -19,9 +19,16 @@ export function getToken(): string | null {
 }
 
 /** Logs in the current session user via dev-login (creating the account if needed) and caches the JWT. */
-export async function ensureLogin(): Promise<string> {
+let pendingLogin: Promise<string> | null = null;
+export function ensureLogin(): Promise<string> {
   const cached = getToken();
-  if (cached) return cached;
+  if (cached) return Promise.resolve(cached);
+  // Screens fire several queries at once on first load; share one dev-login request between them.
+  pendingLogin ??= devLogin().finally(() => (pendingLogin = null));
+  return pendingLogin;
+}
+
+async function devLogin(): Promise<string> {
   const { username, name } = useSession.getState().user;
   const res = await fetch(`${API_URL}/auth/dev-login`, {
     method: "POST",
