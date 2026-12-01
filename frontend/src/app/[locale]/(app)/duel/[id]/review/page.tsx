@@ -12,6 +12,7 @@ import { PressKey, pressKey } from "@/components/game/press-key";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { MathText } from "@/components/game/math-text";
 import { Badge, Tabs } from "@/components/kit";
+import { CONTENT_SOURCES, questionProvenance } from "@/lib/content-source";
 import { addComment, addMistakes, friendStatus, report, sendFriendRequest, useComments, ALL_QUESTIONS } from "@/lib/api";
 import type { Question } from "@/lib/types/domain";
 import { cn } from "@/lib/utils";
@@ -421,6 +422,7 @@ function Board({
         )}
       </div>
       <MathText className="text-[17px] leading-relaxed text-fg">{shown.stem}</MathText>
+      <QuestionSource id={shown.id} />
       <ul className="mt-4 space-y-2">
         {shown.options.map((o, i) => {
           const correct = shown.correctAnswer.includes(o.id);
@@ -505,5 +507,18 @@ function Comments({ duelId, questionId, meName }: { duelId: string; questionId: 
         <PressKey tone="plain" size="lg" type="submit">Yuborish</PressKey>
       </form>
     </div>
+  );
+}
+
+/** Where the question comes from and under which licence (content strategy). */
+function QuestionSource({ id }: { id: string }) {
+  const p = questionProvenance(id);
+  const s = CONTENT_SOURCES[p.source];
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-fg-muted">
+      <Badge tone={s.tone}>{s.label}</Badge>
+      <span>{p.origin}</span>
+      <span className="text-fg-faint">· Litsenziya: {p.license}</span>
+    </p>
   );
 }
