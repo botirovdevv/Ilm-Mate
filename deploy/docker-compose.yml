@@ -1,0 +1,20 @@
+# PostgreSQL for the production server (127.0.0.1:5434 only). Password comes from deploy/.env (not committed).
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ilm-mate-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ilm_mate
+      POSTGRES_USER: ilm_mate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in deploy/.env}
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - ilm-mate-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ilm_mate -d ilm_mate"]
+      interval: 10s
+      retries: 5
+volumes:
+  ilm-mate-pgdata:

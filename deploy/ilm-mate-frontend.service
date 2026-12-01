@@ -1,0 +1,17 @@
+[Unit]
+Description=Ilm-Mate frontend (Next.js)
+After=network-online.target ilm-mate-backend.service
+
+[Service]
+User=ubuntu
+WorkingDirectory=/srv/ilm-mate/frontend
+Environment=NODE_ENV=production
+Environment=PORT=3010
+Environment=HOSTNAME=127.0.0.1
+ExecStart=/srv/ilm-mate/frontend/node_modules/.bin/next start -H 127.0.0.1 -p 3010
+Restart=always
+RestartSec=5
+MemoryMax=1G
+
+[Install]
+WantedBy=multi-user.target

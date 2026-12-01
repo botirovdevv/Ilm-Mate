@@ -9,6 +9,8 @@ import { startDailyJobs } from "./daily/daily.js";
 import { startLeagueJobs } from "./leagues/leagues.js";
 
 const app = express();
+// Behind one reverse proxy (Cloudflare Tunnel / Nginx): take the client IP from X-Forwarded-For (per-IP OTP limit).
+app.set("trust proxy", 1);
 app.use(cors({ origin: corsOrigins, credentials: true }));
 app.use(express.json({ limit: "2mb" }));
 app.use("/api", api);
