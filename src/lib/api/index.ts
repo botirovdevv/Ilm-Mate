@@ -1,0 +1,323 @@
+"use client";
+
+/**
+ * Data access for every screen. In mock mode it reads/writes the local mock DB;
+ * when the backend is ready, swap these implementations for REST calls (see lib/types/events.ts
+ * for the realtime contract). Screens import only from here.
+ */
+import { useEffect, useMemo, useState } from "react";
+import { useDb } from "@/mocks/db/store";
+import { USERS, ME_ID, userById, userByUsername, SUBJECT_IDS, type MockUser } from "@/mocks/db/users";
+import {
+  BADGES, FEED, NOW, REVIEW_STEPS, SEED_COMMUNITIES, SEED_TOURNAMENTS,
+  type Notebook, type Room, type RoomType, type Source,
+} from "@/mocks/db/world";
+import { ALL_QUESTIONS, QUESTIONS_BY_SUBJECT, questionById } from "@/mocks/questions";
+import { listDuelRecords, type DuelRecord } from "@/lib/realtime/duel-records";
+import { SEED_DUELS } from "@/mocks/db/world";
+import { useSession } from "@/lib/stores/session-store";
+
+export { USERS, ME_ID, userById, userByUsername, BADGES, FEED, NOW, SEED_COMMUNITIES as COMMUNITIES, SEED_TOURNAMENTS as TOURNAMENTS, questionById, ALL_QUESTIONS, QUESTIONS_BY_SUBJECT, SUBJECT_IDS };
+export type { MockUser };
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+const db = () => useDb.getState();
+
+// ---------- Users ----------
+/** The signed-in user, with the live rating from the session store merged in. */
+export function useMe(): MockUser {
+  const session = useSession((s) => s.user);
+  return useMemo(() => {
+    const base = USERS[0];
+    return {
+      ...base,
+      ratings: { ...base.ratings, math: { ...base.ratings.math, rating: session.rating } },
+    };
+  }, [session.rating]);
+}
+
+export function useUser(username: string) {
+  const me = useMe();
+  if (username === "me" || username === me.username) return me;
+  return userByUsername(username);
+}
+
+// ---------- Leaderboard ----------
+export type LeaderboardScope = "all" | "region" | "friends" | "weekly";
+export function useLeaderboard(subjectId: string, scope: LeaderboardScope, region?: string) {
+  const me = useMe();
+  const friendships = useDb((s) => s.friendships);
+  return useMemo(() => {
+    const friends = new Set(friendships.filter((f) => f.status === "accepted").map((f) => f.userId));
+    let pool = [me, ...USERS.slice(1)];
+    if (scope === "region") pool = pool.filter((u) => u.region === (region ?? me.region));
+    if (scope === "friends") pool = pool.filter((u) => u.isMe || friends.has(u.id));
+    const rows = pool
+      .filter((u) => u.ratings[subjectId].rd <= 110 || u.isMe)
+      .map((u) => {
+        const r = u.ratings[subjectId];
+        const growth = r.rating - r.history[Math.max(0, r.history.length - 8)];
+        return { user: u, rating: r.rating, games: r.games, growth, provisional: r.rd > 110 };
+      });
+    rows.sort((a, b) => (scope === "weekly" ? b.growth - a.growth : b.rating - a.rating));
+    return rows.map((row, i) => ({ ...row, rank: i + 1 }));
+  }, [me, friendships, subjectId, scope, region]);
+}
+
+// ---------- Duels ----------
+const SEED_SORTED = [...SEED_DUELS].sort((a, b) => b.finishedAt - a.finishedAt);
+/** Seeded history renders on the server; locally played duels are merged in after mount. */
+export function useDuelHistory(limit?: number): DuelRecord[] {
+  const [list, setList] = useState<DuelRecord[]>(SEED_SORTED);
+  useEffect(() => setList(listDuelRecords()), []);
+  return limit ? list.slice(0, limit) : list;
+}
+
+export function useDaily() {
+  return useDb((s) => s.daily);
+}
+export function finishDaily(id: string, myScore: number) {
+  db().set((s) => ({
+    daily: s.daily.map((d) =>
+      d.id !== id
+        ? d
+        : { ...d, myScore, turn: "done", result: d.oppScore === null ? undefined : myScore > d.oppScore ? "win" : myScore < d.oppScore ? "loss" : "draw" },
+    ),
+  }));
+}
+
+// ---------- Friends ----------
+export function useFriends() {
+  const friendships = useDb((s) => s.friendships);
+  return useMemo(
+    () => friendships.map((f) => ({ ...f, user: userById(f.userId)! })).filter((f) => f.user),
+    [friendships],
+  );
+}
+export function friendStatus(userId: string) {
+  return db().friendships.find((f) => f.userId === userId)?.status;
+}
+export function sendFriendRequest(userId: string) {
+  db().set((s) => ({
+    friendships: [...s.friendships.filter((f) => f.userId !== userId), { userId, status: "outgoing", since: Date.now(), h2h: { w: 0, l: 0, d: 0 } }],
+  }));
+}
+export function respondFriendRequest(userId: string, accept: boolean) {
+  db().set((s) => ({
+    friendships: accept
+      ? s.friendships.map((f) => (f.userId === userId ? { ...f, status: "accepted", since: Date.now() } : f))
+      : s.friendships.filter((f) => f.userId !== userId),
+  }));
+}
+export function removeFriend(userId: string) {
+  db().set((s) => ({ friendships: s.friendships.filter((f) => f.userId !== userId) }));
+}
+export function blockUser(userId: string) {
+  db().set((s) => ({
+    friendships: [...s.friendships.filter((f) => f.userId !== userId), { userId, status: "blocked", since: Date.now(), h2h: { w: 0, l: 0, d: 0 } }],
+  }));
+}
+
+// ---------- Messages ----------
+const BAD_WORDS = ["ahmoq", "tentak", "дурак", "idiot"];
+export const filterProfanity = (t: string) =>
+  BAD_WORDS.reduce((acc, w) => acc.replace(new RegExp(w, "gi"), "•".repeat(w.length)), t);
+export const looksLikePersonalData = (t: string) => /(\+?998[\s-]?\d{2}[\s-]?\d{3})|(\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2})|(manzil|uyim|ko‘cha)/i.test(t);
+
+export function useThreads() {
+  return useDb((s) => s.threads);
+}
+export function sendMessage(userId: string, text: string, kind: "text" | "duel_invite" = "text") {
+  const msg = { id: uid(), from: ME_ID, text: filterProfanity(text), at: Date.now(), kind };
+  db().set((s) => {
+    const exists = s.threads.some((t) => t.userId === userId);
+    const threads = exists
+      ? s.threads.map((t) => (t.userId === userId ? { ...t, messages: [...t.messages, msg] } : t))
+      : [{ userId, unread: 0, messages: [msg] }, ...s.threads];
+    return { threads };
+  });
+  // Mock reply so the conversation feels alive.
+  setTimeout(() => {
+    const reply = { id: uid(), from: userId, text: kind === "duel_invite" ? "Qabul qildim! Ketdik 💪" : "👍", at: Date.now() };
+    db().set((s) => ({ threads: s.threads.map((t) => (t.userId === userId ? { ...t, messages: [...t.messages, reply] } : t)) }));
+  }, 1400);
+}
+export function markThreadRead(userId: string) {
+  db().set((s) => ({ threads: s.threads.map((t) => (t.userId === userId ? { ...t, unread: 0 } : t)) }));
+}
+
+// ---------- Notebooks ----------
+export function useNotebooks() {
+  return useDb((s) => s.notebooks);
+}
+export function useNotebook(id: string) {
+  return useDb((s) => s.notebooks.find((n) => n.id === id));
+}
+export function createNotebook(title: string, subjectId: string): string {
+  const id = `nb-${uid()}`;
+  const colors: Record<string, string> = { math: "#79c04a", physics: "#6aa6ff", uzlang: "#e3a540", history: "#c58af9" };
+  const nb: Notebook = { id, title, subjectId, color: colors[subjectId] ?? "#79c04a", visibility: "private", ownerId: ME_ID, sources: [], quizzes: [], updatedAt: Date.now(), collaborators: [] };
+  db().set((s) => ({ notebooks: [nb, ...s.notebooks] }));
+  return id;
+}
+export function updateNotebook(id: string, patch: Partial<Notebook>) {
+  db().set((s) => ({ notebooks: s.notebooks.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n)) }));
+}
+export function addSource(id: string, source: Omit<Source, "id">) {
+  const sid = uid();
+  db().set((s) => ({ notebooks: s.notebooks.map((n) => (n.id === id ? { ...n, sources: [...n.sources, { ...source, id: sid }], updatedAt: Date.now() } : n)) }));
+  return sid;
+}
+export function patchSource(nbId: string, sid: string, patch: Partial<Source>) {
+  db().set((s) => ({
+    notebooks: s.notebooks.map((n) => (n.id === nbId ? { ...n, sources: n.sources.map((src) => (src.id === sid ? { ...src, ...patch } : src)) } : n)),
+  }));
+}
+export function removeSource(nbId: string, sid: string) {
+  db().set((s) => ({ notebooks: s.notebooks.map((n) => (n.id === nbId ? { ...n, sources: n.sources.filter((src) => src.id !== sid) } : n)) }));
+}
+/** Mock of POST /ai/notebooks/:id/quiz — picks platform questions for the notebook's subject. */
+export async function generateQuiz(nbId: string, count: number): Promise<string> {
+  await new Promise((r) => setTimeout(r, 1800));
+  const nb = db().notebooks.find((n) => n.id === nbId)!;
+  const pool = [...(QUESTIONS_BY_SUBJECT[nb.subjectId] ?? ALL_QUESTIONS)].sort(() => Math.random() - 0.5).slice(0, count);
+  const quiz = { id: `gq-${uid()}`, title: `${nb.title} · ${pool.length} savol`, questionIds: pool.map((q) => q.id), createdAt: Date.now() };
+  db().set((s) => ({ notebooks: s.notebooks.map((n) => (n.id === nbId ? { ...n, quizzes: [quiz, ...n.quizzes] } : n)) }));
+  return quiz.id;
+}
+
+// ---------- Rooms ----------
+export function useRooms() {
+  return useDb((s) => s.rooms);
+}
+export function useRoom(code: string) {
+  return useDb((s) => s.rooms.find((r) => r.code === code));
+}
+export function createRoom(input: { name: string; type: RoomType; subjectId: string; capacity: number; visibility: "open" | "closed" }): string {
+  const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+  const room: Room = { ...input, code, memberIds: [ME_ID], hostId: ME_ID };
+  db().set((s) => ({ rooms: [room, ...s.rooms] }));
+  return code;
+}
+
+// ---------- Communities & tournaments ----------
+export function useJoinedCommunities() {
+  return useDb((s) => s.joinedCommunities);
+}
+export function toggleCommunity(slug: string) {
+  db().set((s) => ({
+    joinedCommunities: s.joinedCommunities.includes(slug) ? s.joinedCommunities.filter((x) => x !== slug) : [...s.joinedCommunities, slug],
+  }));
+}
+export function useTournamentRegs() {
+  return useDb((s) => s.tournamentRegs);
+}
+export function toggleTournament(id: string) {
+  db().set((s) => ({
+    tournamentRegs: s.tournamentRegs.includes(id) ? s.tournamentRegs.filter((x) => x !== id) : [...s.tournamentRegs, id],
+  }));
+}
+
+// ---------- Mistakes notebook ----------
+export function useMistakes() {
+  const mistakes = useDb((s) => s.mistakes);
+  return useMemo(
+    () => mistakes.map((m) => ({ ...m, question: questionById(m.questionId)! })).filter((m) => m.question),
+    [mistakes],
+  );
+}
+/** Spaced repetition: correct → next step (1-3-7-14-30 days), wrong → back to step 0. */
+export function reviewMistake(questionId: string, correct: boolean) {
+  db().set((s) => ({
+    mistakes: s.mistakes.map((m) => {
+      if (m.questionId !== questionId) return m;
+      const step = correct ? Math.min(REVIEW_STEPS.length - 1, m.step + 1) : 0;
+      const mastered = correct && m.step >= 2;
+      return { ...m, step, mastered, nextReviewAt: Date.now() + REVIEW_STEPS[step] * 86_400_000 };
+    }),
+  }));
+}
+export function addMistakes(questionIds: string[], source: "duel" | "test" | "room") {
+  db().set((s) => {
+    const have = new Set(s.mistakes.map((m) => m.questionId));
+    const fresh = questionIds.filter((id) => !have.has(id)).map((questionId) => ({ questionId, source, addedAt: Date.now(), nextReviewAt: Date.now() + 86_400_000, step: 0, mastered: false }));
+    return { mistakes: [...fresh, ...s.mistakes] };
+  });
+}
+
+// ---------- Notifications ----------
+export function useNotifications() {
+  return useDb((s) => s.notifications);
+}
+export function markAllRead() {
+  db().set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) }));
+}
+
+// ---------- Review comments ----------
+export function useComments(duelId: string, questionId: string) {
+  const all = useDb((s) => s.comments);
+  return useMemo(() => all.filter((c) => c.duelId === duelId && c.questionId === questionId), [all, duelId, questionId]);
+}
+export function addComment(duelId: string, questionId: string, text: string) {
+  db().set((s) => ({ comments: [...s.comments, { id: uid(), duelId, questionId, userId: ME_ID, text: filterProfanity(text), at: Date.now() }] }));
+}
+
+// ---------- Reports / moderation ----------
+export function report(target: string, targetType: "question" | "user" | "room", reason: string) {
+  db().set((s) => ({ reports: [{ id: uid(), reporterId: ME_ID, target, targetType, reason, at: Date.now(), status: "open" }, ...s.reports] }));
+}
+export function useReports() {
+  return useDb((s) => s.reports);
+}
+export function resolveReport(id: string, status: "resolved" | "rejected") {
+  db().set((s) => ({ reports: s.reports.map((r) => (r.id === id ? { ...r, status } : r)) }));
+}
+export function usePending() {
+  return useDb((s) => s.pending);
+}
+export function decidePending(id: string) {
+  db().set((s) => ({ pending: s.pending.filter((p) => p.id !== id) }));
+}
+
+// ---------- Teacher ----------
+export function useClasses() {
+  return useDb((s) => s.classes);
+}
+export function useAssignments() {
+  return useDb((s) => s.assignments);
+}
+export function createClass(name: string, subjectId: string) {
+  const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+  db().set((s) => ({ classes: [...s.classes, { id: uid(), name, code, subjectId, studentIds: [] }] }));
+  return code;
+}
+export function createAssignment(classId: string, title: string, topic: string, dueDays: number, questionIds: string[]) {
+  db().set((s) => ({ assignments: [{ id: uid(), classId, title, topic, due: Date.now() + dueDays * 86_400_000, questionIds, doneIds: [] }, ...s.assignments] }));
+}
+
+// ---------- Settings ----------
+export function usePrivacy() {
+  return useDb((s) => s.privacy);
+}
+export function setPrivacy(key: string, value: string | boolean) {
+  db().set((s) => ({ privacy: { ...s.privacy, [key]: value } }));
+}
+
+// ---------- Formatting ----------
+export function timeAgo(at: number, now = Date.now()) {
+  const m = Math.round((now - at) / 60_000);
+  if (m < 1) return "hozir";
+  if (m < 60) return `${m} daq. oldin`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} soat oldin`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "kecha" : `${d} kun oldin`;
+}
+export function timeUntil(at: number, now = Date.now()) {
+  const m = Math.round((at - now) / 60_000);
+  if (m <= 0) return "hozir";
+  if (m < 60) return `${m} daqiqadan so‘ng`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} soatdan so‘ng`;
+  return `${Math.round(h / 24)} kundan so‘ng`;
+}
