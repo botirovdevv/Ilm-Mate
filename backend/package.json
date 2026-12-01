@@ -19,7 +19,8 @@
     "smoke:notebooks": "tsx scripts/smoke-notebooks.ts",
     "smoke:communities": "tsx scripts/smoke-communities.ts",
     "smoke:rooms": "tsx scripts/smoke-rooms.ts",
-    "smoke:teacher": "tsx scripts/smoke-teacher.ts"
+    "smoke:teacher": "tsx scripts/smoke-teacher.ts",
+    "smoke:tournaments": "tsx scripts/smoke-tournaments.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

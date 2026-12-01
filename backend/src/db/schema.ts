@@ -526,3 +526,6 @@ export * from "./schema-rooms.js";
 
 // Teacher classes + assignments (src/db/schema-teacher.ts)
 export * from "./schema-teacher.js";
+
+// Tournaments (src/db/schema-tournaments.ts)
+export * from "./schema-tournaments.js";

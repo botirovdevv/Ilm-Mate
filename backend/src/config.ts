@@ -62,6 +62,15 @@ const Env = z.object({
   TEACHER_SWEEP_MS: z.coerce.number().int().min(500).default(60_000),
   /** "Due soon" notification this many hours before an assignment's due date. */
   ASSIGNMENT_DUE_SOON_HOURS: z.coerce.number().positive().default(24),
+  // ---- Tournaments (src/tournaments/) ----
+  /** How often the tournament job starts / pairs / finishes tournaments, ms. */
+  TOURNEY_TICK_MS: z.coerce.number().int().min(200).default(2000),
+  /** Swiss / knockout: a paired player who isn't online (or is in another duel) this long forfeits the game, ms. */
+  TOURNEY_NOSHOW_MS: z.coerce.number().int().min(500).default(60_000),
+  /** "Starting soon" notification this many minutes before the start. */
+  TOURNEY_REMIND_MIN: z.coerce.number().positive().default(5),
+  /** Keep a platform arena scheduled every evening (20:00 Tashkent) — set 0 to turn off. */
+  TOURNEY_AUTO_SCHEDULE: z.string().optional().default("1"),
 });
 
 export const config = Env.parse(process.env);

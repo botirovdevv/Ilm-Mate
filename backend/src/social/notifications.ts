@@ -209,3 +209,31 @@ export const notifyAssignmentGraded = (to: string, a: { id: string; title: strin
 /** To the teacher after the due date: how many students finished. */
 export const notifyAssignmentClosed = (to: string, a: { id: string; title: string; classId: string }, done: number, total: number) =>
   notify({ userId: to, kind: "assignment", text: `«${a.title}» muddati tugadi: ${done}/${total} o‘quvchi topshirdi`, href: `/teacher?c=${a.classId}&tab=assignments` });
+// ---------- Tournaments (src/tournaments/) ----------
+type TournamentRef = { id: string; name: string };
+export type TournamentNotice =
+  | { kind: "soon"; minutes: number }
+  | { kind: "started" }
+  | { kind: "paired"; round: number; opponent: UserRef | null }
+  | { kind: "result"; rank: number; players: number; xp: number }
+  | { kind: "cancelled"; why: "few_players" | "organizer" };
+
+/**
+ * Tournament events (→ `/t/:id`): soon — starts in N minutes; started — an arena is live (open the page to be
+ * paired); paired — a swiss / knockout round has my game (or a bye); result — final place (+ prize XP); cancelled.
+ */
+export function notifyTournament(to: string, t: TournamentRef, e: TournamentNotice) {
+  const text =
+    e.kind === "soon"
+      ? `«${t.name}» ${e.minutes} daqiqadan keyin boshlanadi`
+      : e.kind === "started"
+        ? `«${t.name}» boshlandi — sahifani oching, juftlash avtomatik`
+        : e.kind === "paired"
+          ? e.opponent
+            ? `«${t.name}»: ${e.round}-tur — raqibingiz ${e.opponent.username}`
+            : `«${t.name}»: ${e.round}-turda raqib yo‘q — 1 ochko (bay)`
+          : e.kind === "result"
+            ? `«${t.name}» tugadi: ${e.rank}-o‘rin (${e.players} ishtirokchi)${e.xp > 0 ? ` · +${e.xp} XP` : ""}`
+            : `«${t.name}» bekor qilindi${e.why === "few_players" ? " (ishtirokchilar yetarli emas)" : ""}`;
+  return notify({ userId: to, kind: "tournament", text, href: `/t/${t.id}`, actorId: e.kind === "paired" ? e.opponent?.id : undefined });
+}

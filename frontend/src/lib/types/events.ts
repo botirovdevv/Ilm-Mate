@@ -262,7 +262,8 @@ export type NotificationKind =
   | "daily_turn"
   | "league"
   | "community"
-  | "assignment";
+  | "assignment"
+  | "tournament";
 
 export interface AppNotification {
   id: string;
@@ -929,4 +930,180 @@ export interface ClassDuelPayload {
   opponent: string;
   mode: DuelMode;
   rated?: boolean;
+}
+
+// ---------- Tournaments — REST /api/tournaments + live events ----------
+// Formats: arena (pair as soon as two players are free for `durationMin`; win 2, draw 1, after 2 wins in a row
+// points are doubled = fire), swiss (`rounds` rounds, similar scores paired, no rematches, bye = 1; win 1, draw ½),
+// knockout (seeded bracket, loser out; final = best of 3). Every game is a live duel (`source: "tournament"`).
+// Notification kind `tournament` (→ `/t/:id`): starting soon / started / round paired / results / cancelled.
+
+export type TournamentFormat = "arena" | "swiss" | "knockout";
+export type TournamentStatus = "upcoming" | "live" | "finished" | "cancelled";
+/** Why the viewer can't join: closed (started / finished), rating outside the limits, full, community members only. */
+export type TournamentJoinBlock = "closed" | "rating_low" | "rating_high" | "full" | "members_only";
+
+export interface TournamentUser {
+  id: string;
+  username: string;
+  name: string;
+  avatarColor: string;
+  /** Rating in the tournament's subject + mode (at registration). */
+  rating: number;
+}
+
+export interface TournamentInfo {
+  id: string;
+  name: string;
+  description: string;
+  format: TournamentFormat;
+  subjectId: string;
+  mode: DuelMode;
+  rated: boolean;
+  status: TournamentStatus;
+  /** Epoch ms. */
+  startsAt: number;
+  /** Arena: end of play. Swiss / knockout: estimate (or the real end once finished). */
+  endsAt: number;
+  durationMin: number;
+  /** Swiss: planned rounds. Knockout: bracket rounds (0 before the start). */
+  rounds: number;
+  currentRound: number;
+  minRating: number | null;
+  maxRating: number | null;
+  maxPlayers: number | null;
+  playerCount: number;
+  organizer: string;
+  community: { slug: string; name: string } | null;
+  prize: string | null;
+  prizeXp: number[];
+  /** Viewer: registered and not withdrawn / paused. */
+  registered: boolean;
+  /** Viewer can cancel it (creator / community admin, before the start). */
+  canManage: boolean;
+  /** Viewer's rating in the subject + mode (null when logged out). */
+  myRating: number | null;
+  /** Why the viewer can't join now (null = can). */
+  joinBlock: TournamentJoinBlock | null;
+}
+
+export interface TournamentStanding {
+  rank: number;
+  user: TournamentUser;
+  points: number;
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  /** Arena: wins in a row (2+ = fire). */
+  streak: number;
+  /** Swiss: Buchholz (sum of opponents' points). Others 0. */
+  tiebreak: number;
+  withdrawn: boolean;
+  /** Knockout: round the player lost in (null = still in / champion). */
+  eliminatedRound: number | null;
+  /** In a live tournament game right now. */
+  playing: boolean;
+  /** Prize XP granted at the end. */
+  prizeXp: number;
+}
+
+export type TournamentGameResult = "a" | "b" | "draw" | "bye" | "void" | "double_forfeit";
+
+export interface TournamentGame {
+  id: string;
+  round: number;
+  slot: number;
+  a: TournamentUser;
+  b: TournamentUser | null;
+  status: "pending" | "playing" | "done";
+  result: TournamentGameResult | null;
+  forfeit: boolean;
+  /** Duel points (null until played). */
+  scoreA: number | null;
+  scoreB: number | null;
+  /** Tournament points each side got. */
+  pointsA: number;
+  pointsB: number;
+  fireA: boolean;
+  fireB: boolean;
+  duelId: string | null;
+  at: number;
+}
+
+/** Knockout match = the games of one bracket slot. Final = first to 2 wins; draws are replayed (max 3 / 5 games, then the better seed). */
+export interface TournamentMatch {
+  round: number;
+  slot: number;
+  a: TournamentUser | null;
+  b: TournamentUser | null;
+  winsA: number;
+  winsB: number;
+  /** Single-game match: the duel score; series: wins. */
+  scoreA: number | null;
+  scoreB: number | null;
+  winnerId: string | null;
+  status: "waiting" | "pending" | "playing" | "done";
+}
+
+export interface TournamentDetail extends TournamentInfo {
+  standings: TournamentStanding[];
+  /** Swiss + knockout: every game; arena: the latest 50. Oldest first. */
+  games: TournamentGame[];
+  /** Knockout bracket by round (empty before the start / other formats). */
+  bracket: TournamentMatch[][];
+}
+
+export interface TournamentCreatePayload {
+  name: string;
+  description?: string;
+  format: TournamentFormat;
+  subjectId: string;
+  mode: Exclude<DuelMode, "daily">;
+  rated?: boolean;
+  /** Epoch ms, at least 1 minute ahead. */
+  startsAt: number;
+  /** Arena length 10–180 (default 60). */
+  durationMin?: number;
+  /** Swiss rounds 3–9 (default 5). */
+  rounds?: number;
+  minRating?: number | null;
+  maxRating?: number | null;
+  maxPlayers?: number | null;
+  /** Community tournament (admins only). */
+  communitySlug?: string;
+  prize?: string;
+}
+
+/** A tournament game was paired for me: open the duel page (it re-syncs the running duel). */
+export interface TournamentPairedPayload {
+  tournamentId: string;
+  name: string;
+  duelId: string;
+  round: number;
+  subjectId: string;
+  mode: DuelMode;
+  opponent: TournamentUser;
+}
+
+export interface TournamentWatchPayload {
+  tournamentId: string;
+}
+
+// Declaration merging: tournament fields / events added to the interfaces above.
+export interface MatchFoundPayload {
+  /** Set when the duel is a tournament game. */
+  tournament?: { id: string; name: string; round: number };
+}
+
+export interface ServerToClientEvents {
+  /** Full tournament state (with the viewer's `registered` / `joinBlock`) to everyone watching it. */
+  "tournament.updated": (p: TournamentDetail) => void;
+  "tournament.paired": (p: TournamentPairedPayload) => void;
+}
+
+export interface ClientToServerEvents {
+  /** Tournament page open: live updates; in a live arena it also means "ready to be paired". */
+  "tournament.watch": (p: TournamentWatchPayload) => void;
+  "tournament.unwatch": (p: TournamentWatchPayload) => void;
 }

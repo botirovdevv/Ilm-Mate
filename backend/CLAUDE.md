@@ -35,6 +35,8 @@ pnpm smoke:rooms            # e2e: rooms create/list/join/capacity, LiveKit toke
                             #   via the `lk` CLI + webhooks (live count), chat, moderation, close. Needs LiveKit: ../deploy/livekit/dev.sh
 pnpm smoke:teacher          # e2e: teacher role, classes (join by code, roster, remove, leave), assignments (attempts, server timing, reveal,
                             #   time limit, expiry), analytics, leaderboard, notebook-quiz assignment, due-soon/due-date job, classmate duel
+pnpm smoke:tournaments      # e2e: REST rules + a full arena, swiss and knockout played by scripted users over live duels
+                            #   (start the server with TOURNEY_TICK_MS=500 TOURNEY_NOSHOW_MS=3000)
 ```
 All smoke scripts take `BASE_URL=http://localhost:<port>`.
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
@@ -89,6 +91,14 @@ src/
                         broadcast (per viewer), LiveKit webhook → live presence
   rooms/livekit.ts      LiveKit: access token with grants per role, RoomService (kick/mute/close), webhook receiver; off when env empty
   routes/rooms.ts       /api/rooms REST + /api/livekit/webhook (raw body, signature checked)
+  db/schema-tournaments.ts  tournaments, tournament_players, tournament_games (re-exported from schema.ts)
+  tournaments/
+    pairing.ts          pure rules: points, standings order, swiss pairing (no rematches, byes), arena pairing, knockout bracket state
+    tournaments.ts      DTOs (viewer fields: registered / canManage / joinBlock), create / join / withdraw / cancel, list + detail
+    engine.ts           job (TOURNEY_TICK_MS): reminder, start, pairing → Duel.launch(source "tournament"), results, finish
+                        (ranks + prize XP), no-show forfeits, `tournament.updated` push, watchers, restart recovery, evening arena
+  routes/tournaments.ts /api/tournaments REST (mounted from api.ts); TournamentError → status + `{ error, ...extra }`
+scripts/smoke-tournaments.ts tournaments end to end (pnpm smoke:tournaments)
 scripts/smoke-duel.ts   end-to-end duel test
 scripts/test-auth.ts    auth tests
 scripts/smoke-social.ts friend link duel + rematch (human and bot) + error cases  (pnpm smoke:social)
@@ -242,6 +252,12 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /assignments/:id/next | ✓ | current open question (same on refresh) or the latest result; 409 `no_attempt` |
 | POST | /assignments/:id/answer | ✓ | `{ questionId, answer[] }` → AssignmentAnswerResponse (`late` = after the deadline → attempt closed as timeout). 409 `wrong_question` / `no_open_question` / `no_attempt` |
 | POST | /assignments/:id/focus-lost | ✓ | tab-switch counter on the open attempt |
+| GET | /tournaments?status=upcoming\|live\|finished\|cancelled\|all&community=&mine=1&limit= | opt | TournamentInfo[] (all = not cancelled; finished newest first, else soonest first). `community` = a community's; `mine` = I'm registered |
+| POST | /tournaments | ✓ | TournamentCreatePayload `{ name 3–80, format arena\|swiss\|knockout, subjectId, mode bullet\|blitz\|rapid, rated?, startsAt (≥ 1 min, ≤ 60 days ahead), durationMin? (arena 10–180, def. 60), rounds? (swiss 3–9, def. 5), minRating?, maxRating?, maxPlayers? (knockout ≤ 64, def. 16), communitySlug? (admins only), prize? }` → 201. 400 `starts_too_soon`/`starts_too_late`/`bad_rating_range`, 403 `not_admin`, 429 `too_many_tournaments` (10 upcoming) |
+| GET | /tournaments/:id | opt | TournamentDetail: info + `standings` + `games` (arena: last 50) + knockout `bracket` |
+| POST | /tournaments/:id/join | ✓ | register (arena: also while live; resumes a pause) → TournamentInfo. 409 `closed` / `full` (+maxPlayers), 403 `members_only` / `rating_low` (+minRating, myRating) / `rating_high` (+maxRating, myRating). Idempotent |
+| POST | /tournaments/:id/withdraw | ✓ | upcoming: leave; live arena: pause; live swiss/knockout: withdraw for good (unplayed games forfeited). 404 `not_registered`, 409 `closed` |
+| DELETE | /tournaments/:id | ✓ | creator / community admin cancels an upcoming one (players get a `tournament` notification). 403 `forbidden`, 409 `not_upcoming` |
 | POST | /livekit/webhook | sig | LiveKit server → us (Authorization = LiveKit JWT with the body sha256; 401 otherwise). participant_joined → live + back in the room; participant_left → left; connection_aborted → not live |
 
 DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
@@ -274,8 +290,19 @@ Tables (`db/schema-teacher.ts`): `classes` (6-char code, subject, teacher), `cla
 - Job `startTeacherJobs()` every `TEACHER_SWEEP_MS` (60 s): closes expired attempts, "due soon" (`ASSIGNMENT_DUE_SOON_HOURS`, 24) to students without a finished attempt (skipped for assignments created inside the window), due-date summary to the teacher. Expired attempts are also closed lazily on reads.
 - Notifications kind `assignment`: new (→ `/assignments/:id`), due soon, graded (stored read when the student finished on the result screen), teacher summary (→ `/teacher?c=…&tab=assignments`).
 - Not done: editing an assignment, late submissions, manual grading / open-answer questions, class tournaments (the "Sinf turniri" button is still the mock toast), XP for assignments.
+### Tournaments
+Tables: `tournaments` (format arena/swiss/knockout, subject, mode, rated, status upcoming → live → finished / cancelled, `starts_at`, `duration_min`, `rounds`/`current_round`, rating limits, `max_players`, optional `community_id`, `prize_xp[]`), `tournament_players` (rating at registration, points, W/D/L, arena `streak`, `byes`, knockout `seed`/`eliminated_round`, `withdrawn` = arena pause / swiss-knockout withdrawal, final `rank` + granted `prize_xp`), `tournament_games` (round, slot, a, b (null = bye), `duel_id`, status pending/playing/done, result a/b/draw/bye/void/double_forfeit, `forfeit`, duel scores, tournament points + fire flags).
+- **Job** (`engine.ts`, every `TOURNEY_TICK_MS`, serialized per tournament by an in-memory lock): `tournament` notification "starting soon" `TOURNEY_REMIND_MIN` before; at `starts_at` < 2 players → cancelled (+notification), else live. Every game is `Duel.launch({ source: "tournament", tournament: { id, name, round, onEnd } })` with the tournament's `rated` flag; the players get `tournament.paired` and `match.found.tournament`; the duel's `onEnd` hook records the result. Tournament duels never offer a rematch. A `tournament.watch` from a player whose live duel belongs to that tournament re-syncs it (the duel page uses this instead of `queue.join`).
+- **Arena**: pairs registered, not paused players who are watching the page (`tournament.watch`), online and not in another duel, neighbours by points, avoiding an immediate rematch. Win 2 / draw 1 / loss 0; 2+ wins in a row before a game = fire → doubled. At `starts_at + duration_min` no new games; it finishes when the last running game ends. Late join allowed while live.
+- **Swiss**: rounds = min(`rounds`, players − 1). Pairing by points then rating with backtracking so nobody meets twice; odd → the lowest player without a bye gets a bye (1 point). Win 1 / draw ½. Next round when every game is done. Standings: points, Buchholz, wins, rating.
+- **Knockout**: seeds by rating at the start, bracket of the next power of 2 (standard order, byes to the top seeds). Earlier rounds = 1 win (draws replayed, max 3 games), final = first to 2 (max 5); then the better seed. Ranks: champion, finalist, then by the round lost in, then seed.
+- **No-shows** (swiss/knockout): a pending game whose player is offline / in another duel for `TOURNEY_NOSHOW_MS` (60 s) is forfeited; both away → `double_forfeit` (0–0; knockout: the better seed goes through). Withdrawn players forfeit at once. Games running at a restart: arena drops them (`void`), swiss/knockout replay them.
+- **Finish**: ranks stored; prize XP `prize_xp[rank-1]` (default 300/200/100) via `awardXp()` to players with at least one game; `tournament` result notification to everyone.
+- **Live push**: `tournament.updated` (TournamentDetail with each viewer's own `registered`/`joinBlock`, debounced 250 ms) to sockets in `tournament:<id>`.
+- **Community tournaments**: created by the community's admins (organizer = community name), only members can join. **Evening arena**: the server keeps a platform blitz arena at 20:00 Tashkent for today/tomorrow (subject rotates; `TOURNEY_AUTO_SCHEDULE=0` turns it off). Seed adds a sample swiss + a `dtm-matematika` knockout once.
 
 ## Socket.IO events
+Tournaments: client → server `tournament.watch|unwatch {tournamentId}`; server → client `tournament.updated` (TournamentDetail), `tournament.paired` (TournamentPairedPayload). Notification kind `tournament` (→ `/t/:id`: soon / started (arena) / round paired / result / cancelled).
 See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`, `rematch.request|accept|decline {duelId}`, `challenge.wait|accept {code}`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`, `rematch.offered`, `rematch.declined`, `challenge.error`.
 
 Rematch: either player sends `rematch.request {duelId}` within 2 min of `duel.end`; the other gets `rematch.offered`; `rematch.accept` (or both requesting) starts a new duel with the same subject/mode/rated and sends `match.found` to both. Vs a bot the bot accepts immediately. `rematch.declined.reason`: declined / expired / unavailable (opponent offline, busy, or rematch already played).

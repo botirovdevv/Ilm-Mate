@@ -138,6 +138,31 @@ async function main() {
     console.log("Seeded the demo class 11-B sinf (code B11X7K).");
   }
 
+  // Sample tournaments (once, when there are none yet): a swiss + a community knockout with demo players registered.
+  // Platform evening arenas are kept scheduled by the server (src/tournaments/engine.ts ensureScheduled).
+  const [{ n: tCount }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.tournaments);
+  if (!tCount) {
+    const DAY = 86_400_000;
+    const at = (days: number, hourTashkent: number) => new Date(Math.floor(Date.now() / DAY) * DAY + days * DAY + (hourTashkent - 5) * 3600_000);
+    const dtm = await db.query.communities.findFirst({ where: (c, { eq }) => eq(c.slug, "dtm-matematika") });
+    const samples = [
+      { name: "Ona tili Swiss kubogi", format: "swiss" as const, subjectId: "uzlang", mode: "rapid" as const, startsAt: at(2, 18), durationMin: 85, rounds: 5, organizer: "Ilm-Mate", players: DEMO.slice(0, 8).map((d) => d[0]) },
+      {
+        name: "DTM Matematika — Olimpiya kubogi", format: "knockout" as const, subjectId: "math", mode: "blitz" as const, startsAt: at(6, 19), durationMin: 50, rounds: 0, maxPlayers: 16,
+        organizer: dtm?.name ?? "DTM Matematika 2027", communityId: dtm?.id ?? null, prize: "G‘olibga «Turnir g‘olibi» nishoni va 500 XP", prizeXp: [500, 250, 100],
+        players: DEMO.slice(3, 10).map((d) => d[0]),
+      },
+    ];
+    for (const { players, ...s } of samples) {
+      const [t] = await db.insert(schema.tournaments).values(s).returning();
+      for (const u of players) {
+        const r = await db.query.ratings.findFirst({ where: (x, { and, eq }) => and(eq(x.userId, ids.get(u)!), eq(x.subjectId, s.subjectId), eq(x.mode, s.mode)) });
+        await db.insert(schema.tournamentPlayers).values({ tournamentId: t.id, userId: ids.get(u)!, rating: Math.round(r?.rating ?? 1200) }).onConflictDoNothing();
+      }
+    }
+    console.log(`Seeded ${samples.length} tournaments.`);
+  }
+
   const [{ count }] = await db.execute<{ count: string }>(sql`select count(*)::text as count from questions`).then((r) => r.rows);
   console.log(`Seeded: ${count} questions, ${people.length} users (incl. ${BOTS.length} bots).`);
   await pool.end();

@@ -62,7 +62,22 @@ const expected = (a: number, b: number) => 1 / (1 + 10 ** ((b - a) / 400));
 /** Active duels by user id — one live duel per user (PRD §4.12). */
 export const activeDuels = new Map<string, Duel>();
 
-export type DuelSource = "quick" | "friend" | "link" | "bot";
+export type DuelSource = "quick" | "friend" | "link" | "bot" | "tournament";
+
+/** Final result handed to `onEnd` (tournaments): seat 0 = `a`, seat 1 = `b`. Aborted duels have no winner. */
+export interface DuelEndInfo {
+  duelId: string;
+  aborted: boolean;
+  winnerId: string | null;
+  scores: [number, number];
+}
+/** Tournament game context: shown in `match.found`; `onEnd` runs after the result is stored. */
+export interface DuelTournamentHook {
+  id: string;
+  name: string;
+  round: number;
+  onEnd: (r: DuelEndInfo) => void;
+}
 
 /** Recently finished duels, kept for REMATCH_WINDOW_MS so players can ask for a rematch. */
 export interface FinishedDuel {
@@ -111,6 +126,7 @@ export class Duel {
     a: PlayerSummary,
     b: PlayerSummary,
     private questions: DbQuestion[],
+    readonly tournament: DuelTournamentHook | null = null,
   ) {
     this.cfg = MODE_CONFIG[mode === "daily" ? "rapid" : mode];
     const mk = (s: PlayerSummary): PlayerState => ({
@@ -126,7 +142,7 @@ export class Duel {
   }
 
   /** Loads both players, picks questions and starts a duel. Bots never make a duel rated (PRD §4.1.6). */
-  static async launch(io: IO, o: { mode: DuelMode; subjectId: string; rated: boolean; source: DuelSource; a: string; b: string }) {
+  static async launch(io: IO, o: { mode: DuelMode; subjectId: string; rated: boolean; source: DuelSource; a: string; b: string; tournament?: DuelTournamentHook }) {
     const mode = (o.mode === "daily" ? "rapid" : o.mode) as DuelMode;
     const ids = [o.a, o.b];
     ids.forEach((id) => startingUsers.add(id));
@@ -134,7 +150,7 @@ export class Duel {
       const [pa, pb] = await Promise.all([playerSummary(o.a, o.subjectId, mode), playerSummary(o.b, o.subjectId, mode)]);
       const humans = [pa, pb].filter((p) => !p.isBot).map((p) => p.id);
       const qs = await pickQuestions(o.subjectId, (pa.rating + pb.rating) / 2, MODE_CONFIG[mode].questions, humans);
-      const duel = new Duel(io, mode, o.subjectId, o.rated && !pa.isBot && !pb.isBot, o.source, pa, pb, qs);
+      const duel = new Duel(io, mode, o.subjectId, o.rated && !pa.isBot && !pb.isBot, o.source, pa, pb, qs, o.tournament ?? null);
       await duel.start();
       return duel;
     } finally {
@@ -179,6 +195,7 @@ export class Duel {
       totalQuestions: this.questions.length,
       me: this.players[seat].summary,
       opponent: this.players[other].summary,
+      ...(this.tournament ? { tournament: { id: this.tournament.id, name: this.tournament.name, round: this.tournament.round } } : {}),
     });
   }
 
@@ -316,6 +333,7 @@ export class Duel {
   private async abort() {
     this.cleanup();
     await db.update(schema.duels).set({ status: "aborted", endedAt: new Date(), reason: "disconnect" }).where(eq(schema.duels.id, this.id));
+    this.tournament?.onEnd({ duelId: this.id, aborted: true, winnerId: null, scores: [this.players[0].score, this.players[1].score] });
   }
 
   /** PRD §4.7 winner rules + §4.8 Glicko-2, persisted in one transaction. */
@@ -420,7 +438,9 @@ export class Duel {
         integrity: { me: integrity[seat], opponent: integrity[1 - seat] },
       };
     };
-    finishedDuels.set(this.id, {
+    this.tournament?.onEnd({ duelId: this.id, aborted: false, winnerId, scores: [A.score, B.score] });
+    // Tournament games have no rematch (the tournament pairs the next game).
+    if (!this.tournament) finishedDuels.set(this.id, {
       id: this.id,
       mode: this.mode,
       subjectId: this.subjectId,

@@ -18,6 +18,7 @@ import { notebooksRouter } from "./notebooks.js";
 import { communitiesRouter } from "./communities.js";
 import { livekitWebhook, roomsRouter } from "./rooms.js";
 import { teacherRouter } from "./teacher.js";
+import { tournamentsRouter } from "./tournaments.js";
 import { tierName, weeklyXp } from "../leagues/leagues.js";
 import { weekOf } from "../leagues/week.js";
 
@@ -315,3 +316,5 @@ api.use("/livekit/webhook", livekitWebhook);
 
 // ---------- Teacher classes + assignments (PRD §8.8): routes/teacher.ts (/teacher, /classes, /assignments) ----------
 api.use(teacherRouter);
+// ---------- Tournaments (arena / swiss / knockout): routes/tournaments.ts, src/tournaments/ ----------
+api.use("/tournaments", tournamentsRouter);
