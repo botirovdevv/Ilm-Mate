@@ -30,6 +30,13 @@ import {
 import type { ChatChallenge, LeagueHistoryItem, LeagueRow, LeagueStanding } from "@/lib/types/events";
 import { useLeagueHistoryServer, useLeagueServer } from "./leagues-server";
 import { LEAGUE_TIERS } from "@/mocks/db/users";
+import {
+  addTextSourceServer, askNotebookServer, copyNotebookServer, createNotebookServer, deleteNotebookServer, generateQuizServer,
+  patchSourceServer, removeSourceServer, sourceErrorText, updateNotebookServer, uploadSourceServer, useNotebookLoadedServer,
+  useNotebookServer, useNotebooksServer, useNotebookUsageServer,
+} from "./notebook-server";
+import { extractPdfText, groundedAnswer, MAX_SOURCE_CHARS, useDbHydrated, type AnswerPart, type PromptKind } from "./notebook";
+import type { NotebookUsage } from "@/lib/types/events";
 
 /** Mock users, plus (real mode) users the social layer has loaded from the server (friends, chat peers). */
 export const userById = (id: string): MockUser | undefined => knownUser(id) ?? mockUserById(id);
@@ -268,37 +275,136 @@ function markThreadReadMock(userId: string) {
 }
 
 // ---------- Notebooks ----------
-export function useNotebooks() {
+// Real mode: REST /api/notebooks (./notebook-server.ts — uploads, server-side extraction, RAG answers with
+// citations, quizzes from the sources). Mock mode: the local mock DB + in-browser PDF text and keyword answers.
+export const useNotebooks: () => Notebook[] = USE_BACKEND ? useNotebooksServer : useNotebooksMock;
+function useNotebooksMock() {
   return useDb((s) => s.notebooks);
 }
-export function useNotebook(id: string) {
+export const useNotebook: (id: string) => Notebook | undefined = USE_BACKEND ? useNotebookServer : useNotebookMock;
+function useNotebookMock(id: string) {
   return useDb((s) => s.notebooks.find((n) => n.id === id));
 }
-export function createNotebook(title: string, subjectId: string): string {
+/** false until the notebook can be shown or reported missing (mock: persisted DB hydrated; real: request done). */
+export const useNotebookLoaded: (id: string) => boolean = USE_BACKEND ? useNotebookLoadedServer : () => useDbHydrated();
+/** Storage used / quota (real mode only; undefined in mock mode). */
+export const useNotebookUsage: () => NotebookUsage | undefined = USE_BACKEND ? useNotebookUsageServer : () => undefined;
+
+export const createNotebook: (title: string, subjectId: string) => Promise<string> = USE_BACKEND ? createNotebookServer : createNotebookMock;
+async function createNotebookMock(title: string, subjectId: string) {
   const id = `nb-${uid()}`;
   const colors: Record<string, string> = { math: "#79c04a", physics: "#6aa6ff", uzlang: "#e3a540", history: "#c58af9" };
   const nb: Notebook = { id, title, subjectId, color: colors[subjectId] ?? "#79c04a", visibility: "private", ownerId: ME_ID, sources: [], quizzes: [], updatedAt: Date.now(), collaborators: [] };
   db().set((s) => ({ notebooks: [nb, ...s.notebooks] }));
   return id;
 }
-export function updateNotebook(id: string, patch: Partial<Notebook>) {
+/** Copy a catalog notebook into my own (real mode copies its sources; mock creates an empty one). */
+export const copyNotebook: (nb: Pick<Notebook, "id" | "title" | "subjectId">) => Promise<string> = USE_BACKEND
+  ? (nb) => copyNotebookServer(nb.id)
+  : (nb) => createNotebookMock(`${nb.title} (nusxa)`, nb.subjectId);
+export const updateNotebook: (id: string, patch: Partial<Notebook>) => void = USE_BACKEND ? updateNotebookServer : updateNotebookMock;
+function updateNotebookMock(id: string, patch: Partial<Notebook>) {
   db().set((s) => ({ notebooks: s.notebooks.map((n) => (n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n)) }));
 }
+export const deleteNotebook: (id: string) => Promise<void> = USE_BACKEND
+  ? deleteNotebookServer
+  : async (id) => db().set((s) => ({ notebooks: s.notebooks.filter((n) => n.id !== id) }));
+
+/** Mock-only: adds a source row directly (links; real mode has no link sources yet). */
 export function addSource(id: string, source: Omit<Source, "id">) {
   const sid = uid();
   db().set((s) => ({ notebooks: s.notebooks.map((n) => (n.id === id ? { ...n, sources: [...n.sources, { ...source, id: sid }], updatedAt: Date.now() } : n)) }));
   return sid;
 }
-export function patchSource(nbId: string, sid: string, patch: Partial<Source>) {
+export const patchSource: (nbId: string, sid: string, patch: Partial<Source>) => void = USE_BACKEND ? patchSourceServer : patchSourceMock;
+function patchSourceMock(nbId: string, sid: string, patch: Partial<Source>) {
   db().set((s) => ({
     notebooks: s.notebooks.map((n) => (n.id === nbId ? { ...n, sources: n.sources.map((src) => (src.id === sid ? { ...src, ...patch } : src)) } : n)),
   }));
 }
-export function removeSource(nbId: string, sid: string) {
+export const removeSource: (nbId: string, sid: string) => void = USE_BACKEND ? removeSourceServer : removeSourceMock;
+function removeSourceMock(nbId: string, sid: string) {
   db().set((s) => ({ notebooks: s.notebooks.map((n) => (n.id === nbId ? { ...n, sources: n.sources.filter((src) => src.id !== sid) } : n)) }));
 }
-/** Mock of POST /ai/notebooks/:id/quiz — picks platform questions for the notebook's subject. */
-export async function generateQuiz(nbId: string, count: number): Promise<string> {
+
+/** Files the upload button accepts (real mode: the server extracts PDF / DOCX / TXT / images). */
+export const SOURCE_ACCEPT: Record<string, string[]> = USE_BACKEND
+  ? {
+      "application/pdf": [".pdf"],
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+      "text/plain": [".txt", ".md"],
+      "image/png": [".png"],
+      "image/jpeg": [".jpg", ".jpeg"],
+      "image/webp": [".webp"],
+    }
+  : { "application/pdf": [".pdf"], "text/plain": [".txt"] };
+export const SOURCE_ACCEPT_TEXT = USE_BACKEND ? "PDF, DOCX, TXT yoki rasm" : "Faqat PDF yoki .txt fayl";
+export const LINK_SOURCES = !USE_BACKEND;
+
+/** Adds a file as a source. Resolves to the final source (status ready or error); throws with a user message on rejection. */
+export const uploadSource: (nbId: string, file: File) => Promise<Source> = USE_BACKEND
+  ? async (nbId, file) => {
+      try {
+        return await uploadSourceServer(nbId, file);
+      } catch (e) {
+        throw new Error(sourceErrorText(e));
+      }
+    }
+  : uploadSourceMock;
+async function uploadSourceMock(nbId: string, file: File): Promise<Source> {
+  const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+  const sid = addSource(nbId, { name: file.name, kind: isPdf ? "pdf" : "text", pages: 0, status: "processing", included: true });
+  try {
+    if (isPdf) {
+      const { pages, text } = await extractPdfText(file);
+      if (!text.trim()) throw new Error("PDF’da matn qatlami topilmadi (skaner qilingan bo‘lishi mumkin).");
+      patchSourceMock(nbId, sid, { status: "ready", pages, text });
+    } else {
+      const text = (await file.text()).slice(0, MAX_SOURCE_CHARS);
+      if (!text.trim()) throw new Error("Fayl bo‘sh.");
+      patchSourceMock(nbId, sid, { status: "ready", pages: Math.max(1, Math.ceil(text.length / 3000)), text });
+    }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Faylni o‘qib bo‘lmadi";
+    patchSourceMock(nbId, sid, { status: "error", error: message });
+  }
+  return db().notebooks.find((n) => n.id === nbId)!.sources.find((s) => s.id === sid)!;
+}
+
+export const addTextSource: (nbId: string, name: string, text: string) => Promise<Source> = USE_BACKEND
+  ? async (nbId, name, text) => {
+      try {
+        return await addTextSourceServer(nbId, name, text);
+      } catch (e) {
+        throw new Error(sourceErrorText(e));
+      }
+    }
+  : async (nbId, name, text) => {
+      const src = {
+        name: name || `Matn: ${text.trim().slice(0, 32)}…`,
+        kind: "text" as const,
+        pages: Math.max(1, Math.ceil(text.length / 3000)),
+        status: "ready" as const,
+        included: true,
+        text: text.slice(0, MAX_SOURCE_CHARS),
+      };
+      return { ...src, id: addSource(nbId, src) };
+    };
+
+/** Grounded chat answer from the notebook's included sources. `cite` in parts = 1-based source position. */
+export const askNotebook: (nb: Notebook, question: string, kind: PromptKind, tutor: boolean) => Promise<AnswerPart[]> = USE_BACKEND
+  ? askNotebookServer
+  : async (nb, question, kind, tutor) => {
+      await new Promise((r) => setTimeout(r, 650));
+      return groundedAnswer(nb, question, kind, tutor);
+    };
+
+/** Generates a quiz from the notebook and stores it on it; resolves to the quiz id. */
+export const generateQuiz: (nbId: string, count: number, level?: "easy" | "medium" | "hard") => Promise<string> = USE_BACKEND
+  ? generateQuizServer
+  : generateQuizMock;
+/** Mock: picks platform questions for the notebook's subject. */
+async function generateQuizMock(nbId: string, count: number): Promise<string> {
   await new Promise((r) => setTimeout(r, 1800));
   const nb = db().notebooks.find((n) => n.id === nbId)!;
   const pool = [...(QUESTIONS_BY_SUBJECT[nb.subjectId] ?? ALL_QUESTIONS)].sort(() => Math.random() - 0.5).slice(0, count);

@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
 import { useDb } from "@/mocks/db/store";
 import { QUESTIONS_BY_SUBJECT, ALL_QUESTIONS } from "@/mocks/questions";
 import { subjectById } from "@/mocks/db/content";
-import type { Notebook, Source } from "@/mocks/db/world";
+import type { GeneratedQuiz, Notebook, Source } from "@/mocks/db/world";
 import type { Question } from "@/lib/types/domain";
 
 /** True once the persisted mock DB has been read from localStorage (avoids flashing "not found"). */
@@ -139,7 +139,15 @@ export function groundedAnswer(nb: Notebook, question: string, kind: PromptKind,
 }
 
 // ---------- Studio generators ----------
+/** Questions of a generated quiz: carried on the quiz in real mode (AI-made ones aren't in the local bank), else by id. */
+export function quizQuestions(quiz: GeneratedQuiz): Question[] {
+  if (quiz.questions?.length) return quiz.questions;
+  return quiz.questionIds.map((id) => ALL_QUESTIONS.find((q) => q.id === id)).filter(Boolean) as Question[];
+}
+
 export function notebookQuestions(nb: Notebook): Question[] {
+  const carried = nb.quizzes.flatMap((q) => q.questions ?? []);
+  if (carried.length >= 4) return Array.from(new Map(carried.map((q) => [q.id, q])).values());
   const ids = nb.quizzes.flatMap((q) => q.questionIds);
   const pool = QUESTIONS_BY_SUBJECT[nb.subjectId] ?? ALL_QUESTIONS;
   const fromQuizzes = ids.map((id) => pool.find((q) => q.id === id) ?? ALL_QUESTIONS.find((q) => q.id === id)).filter(Boolean) as Question[];

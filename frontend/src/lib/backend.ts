@@ -152,6 +152,18 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   }
 }
 
+/** multipart/form-data POST (file uploads) with the cached JWT. */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const token = await ensureLogin();
+  const res = await fetch(`${API_URL}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form });
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    onUnauthorized(res.status);
+    throw new ApiError(res.status, json);
+  }
+  return json as T;
+}
+
 /** Any method (e.g. DELETE) with the cached JWT. */
 export async function apiRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
   const token = await ensureLogin();
