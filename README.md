@@ -4,16 +4,36 @@ Istalgan fan bo‘yicha jonli test-duel, reyting va duel’dan keyin birgalikdag
 
 ```
 frontend/   Next.js 16 + TypeScript + Tailwind (veb-ilova)
-backend/    Server (Socket.IO + REST) — jamoadosh tomonidan
+backend/    Node.js + TypeScript · Express (REST /api) · Socket.IO · PostgreSQL + Drizzle · Glicko-2
 ```
 
-## Frontend’ni ishga tushirish
+## Backend dasturchi uchun — shu yerdan boshlang
+
+1. [`backend/HANDOFF.md`](backend/HANDOFF.md) — nima tayyor, nima qolgan (ustuvorlik tartibida).
+2. [`backend/CLAUDE.md`](backend/CLAUDE.md) — stek, buyruqlar, buzilmasligi kerak bo‘lgan qoidalar, barcha endpoint va eventlar.
+3. Kontrakt (frontend bilan umumiy): `backend/src/contract/events.ts` ⇄ `frontend/src/lib/types/events.ts` — ikkalasini birga o‘zgartiring.
+
+## Ikkala serverni lokal ishga tushirish
+
+Talab: Node 20+, pnpm, PostgreSQL.
 
 ```bash
-cd frontend
+# 1) Backend — http://localhost:4000
+cd backend
+cp .env.example .env          # DATABASE_URL va JWT_SECRET ni to‘ldiring
 pnpm install
-pnpm dev          # http://localhost:3000
+pnpm db:push && pnpm db:seed  # jadvallar + savollar, demo userlar, botlar
+pnpm dev
+
+# 2) Frontend — http://localhost:3000
+cd frontend
+cp .env.example .env.local    # real backend uchun NEXT_PUBLIC_USE_MOCK=0 qiling
+pnpm install
+pnpm dev
 ```
 
-Backend tayyor bo‘lguncha frontend mock rejimida ishlaydi (bot raqib, lokal ma’lumotlar).
-Kontrakt: `frontend/src/lib/types/events.ts`. Batafsil: `backend/README.md`.
+Tekshirish:
+- `cd backend && pnpm smoke` — ikki foydalanuvchi Socket.IO orqali to‘liq duel o‘ynaydi.
+- Brauzerda: `http://localhost:3000/uz/duel/live?subject=math&mode=blitz&rated=0&bot=1` — bot bilan duel → natija → tahlil.
+
+`NEXT_PUBLIC_USE_MOCK=1` bo‘lsa frontend backend’siz ishlaydi (mock bot, lokal ma’lumotlar).

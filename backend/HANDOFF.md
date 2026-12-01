@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoints).
 
+## Start here (new backend developer)
+1. Set up and run both servers: see the root `README.md` (backend `.env` from `.env.example`, `pnpm db:push && pnpm db:seed`, `pnpm dev`; frontend `.env.local` with `NEXT_PUBLIC_USE_MOCK=0`).
+2. Confirm it works: `pnpm smoke` (backend) and a bot duel in the browser at `/uz/duel/live?subject=math&mode=blitz&rated=0&bot=1`.
+3. Before pushing: `pnpm typecheck` and the contract diff from `CLAUDE.md` rule 2.
+4. Pick the next task from **Not done yet** below. The core chain (duel → result → review) is already working end to end.
+
+**Suggested next task:** replace the frontend mock hooks in `frontend/src/lib/api/index.ts` (profile, home, leaderboard) with `fetch` calls via `apiGet` from `frontend/src/lib/backend.ts`. Keep the hook names. The REST endpoints already exist. This also fixes the header rating (see "Known gap" at the end).
+
 ## Done and verified
 - PostgreSQL schema (11 tables) + idempotent seed: 34 questions (4 subjects), 12 demo users, 4 bot users, ratings for every subject × mode.
 - Dev auth (JWT), REST: profile/ratings, duel history, full duel record for Review, leaderboard (region/friends scopes), friends, review comments, reports.
@@ -39,6 +47,7 @@ Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 - Duel page connects with the JWT and sends `vsBot` when the URL has `bot=1` (all "Bot bilan" links now add it).
 - Result/Review use `fetchDuelRecord()` → local record or `GET /api/duels/:id`.
 - Enable real mode: `frontend/.env.local` = `NEXT_PUBLIC_USE_MOCK=0`, `NEXT_PUBLIC_SOCKET_URL=http://localhost:4000`, `NEXT_PUBLIC_API_URL=http://localhost:4000/api`, then restart `pnpm dev`.
-- NOT yet verified in a browser end-to-end (the backend side is verified by `pnpm smoke`). First task: run both servers, play `/duel/live?subject=math&mode=blitz&rated=0&bot=1`, check result + review load from the API.
+- Verified in a browser end-to-end (2026-12-01, headless Chrome at 390px): `/uz/duel/live?subject=math&mode=blitz&rated=0&bot=1` → dev-login → bot match (bot_madina) → 7 questions → result → review. Result/Review load from `GET /api/duels/:id` (also in a fresh browser with no local record). Duel stored unrated with 14 answers. No console errors or failed requests.
+- Known gap: the header rating comes from the mock session store (1386) until the first `duel.end`; the server rating (e.g. 1368) is not loaded on login. Fixing it belongs with the "profile/home → real API" task.
 - `/d/[code]` "Qabul qilish" currently starts a bot game (friend link matching is not implemented on the backend).
 - Profile/home/leaderboard still use the mock hooks in `frontend/src/lib/api/index.ts`.
