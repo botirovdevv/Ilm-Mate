@@ -80,6 +80,58 @@ export interface DuelEndPayload {
   xp: number;
 }
 
+// ---------- Rematch (after `duel.end`) ----------
+// Either player sends `rematch.request`; the other gets `rematch.offered` and answers with
+// `rematch.accept` / `rematch.decline`. On accept (or when both requested) the server starts a new
+// duel and sends `match.found` to both. Vs a bot the bot accepts at once. Offers expire 2 min after the duel.
+
+export interface RematchPayload {
+  /** The duel that just ended. */
+  duelId: string;
+}
+
+export interface RematchOfferedPayload {
+  duelId: string;
+  from: PlayerSummary;
+}
+
+export interface RematchDeclinedPayload {
+  duelId: string;
+  reason: "declined" | "expired" | "unavailable";
+}
+
+// ---------- Friend challenge via link `/d/:code` ----------
+// REST: POST /api/challenges {subjectId, mode, rated} → ChallengeInfo; GET /api/challenges/:code → ChallengeInfo.
+// The challenger opens the duel page and sends `challenge.wait`; the friend sends `challenge.accept`;
+// both then receive `match.found`. Failures come back as `challenge.error`.
+
+export type ChallengeStatus = "open" | "accepted" | "expired" | "cancelled";
+
+export interface ChallengeInfo {
+  code: string;
+  subjectId: string;
+  mode: DuelMode;
+  rated: boolean;
+  totalQuestions: number;
+  status: ChallengeStatus;
+  /** Epoch ms. */
+  expiresAt: number;
+  from: PlayerSummary;
+  /** True when the viewer created this challenge. */
+  isMine: boolean;
+}
+
+export interface ChallengeCodePayload {
+  code: string;
+}
+
+export type ChallengeErrorReason = "not_found" | "expired" | "used" | "cancelled" | "own" | "not_owner" | "host_offline" | "busy";
+
+export interface ChallengeErrorPayload {
+  code: string;
+  reason: ChallengeErrorReason;
+}
+
 export interface ServerToClientEvents {
   "match.found": (p: MatchFoundPayload) => void;
   "duel.countdown": (p: CountdownPayload) => void;
@@ -90,6 +142,9 @@ export interface ServerToClientEvents {
   "duel.end": (p: DuelEndPayload) => void;
   "player.disconnected": (p: { waitSeconds: number }) => void;
   "player.reconnected": () => void;
+  "rematch.offered": (p: RematchOfferedPayload) => void;
+  "rematch.declined": (p: RematchDeclinedPayload) => void;
+  "challenge.error": (p: ChallengeErrorPayload) => void;
 }
 
 export interface ClientToServerEvents {
@@ -99,5 +154,9 @@ export interface ClientToServerEvents {
   "reaction.send": (p: { code: ReactionCode }) => void;
   "client.focus_lost": (p: { at: number }) => void;
   "duel.resign": () => void;
-  "rematch.request": () => void;
+  "rematch.request": (p: RematchPayload) => void;
+  "rematch.accept": (p: RematchPayload) => void;
+  "rematch.decline": (p: RematchPayload) => void;
+  "challenge.wait": (p: ChallengeCodePayload) => void;
+  "challenge.accept": (p: ChallengeCodePayload) => void;
 }

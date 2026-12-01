@@ -3,7 +3,7 @@ import type { Server } from "socket.io";
 import type { ClientToServerEvents, QueueJoinPayload, ServerToClientEvents } from "../contract/events.js";
 import type { DuelMode } from "../contract/domain.js";
 import { Duel } from "./duel.js";
-import { getRating, pickBot, pickQuestions, playerSummary } from "./data.js";
+import { getRating, pickBot } from "./data.js";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents>;
 
@@ -70,11 +70,8 @@ export class Matchmaker {
   }
 
   private async startHuman(a: Entry, b: Entry) {
-    const mode = a.join.mode as DuelMode;
     try {
-      const [pa, pb] = await Promise.all([playerSummary(a.userId, a.join.subjectId, mode), playerSummary(b.userId, b.join.subjectId, mode)]);
-      const qs = await pickQuestions(a.join.subjectId, (pa.rating + pb.rating) / 2, cfgCount(mode), [a.userId, b.userId]);
-      await new Duel(this.io, mode, a.join.subjectId, a.join.rated, "quick", pa, pb, qs).start();
+      await Duel.launch(this.io, { mode: a.join.mode, subjectId: a.join.subjectId, rated: a.join.rated, source: "quick", a: a.userId, b: b.userId });
     } catch (e) {
       console.error("startHuman failed", e);
     }
@@ -83,16 +80,12 @@ export class Matchmaker {
   private async startBot(userId: string, join: QueueJoinPayload) {
     const mode = join.mode as DuelMode;
     try {
-      const human = await playerSummary(userId, join.subjectId, mode);
+      const human = await getRating(userId, join.subjectId, mode);
       const bot = await pickBot(join.subjectId, mode, human.rating);
-      const botSummary = await playerSummary(bot.id, join.subjectId, mode);
-      const qs = await pickQuestions(join.subjectId, (human.rating + botSummary.rating) / 2, cfgCount(mode), [userId]);
       // Bot duels are always unrated (PRD §4.1.6).
-      await new Duel(this.io, mode, join.subjectId, false, "bot", human, botSummary, qs).start();
+      await Duel.launch(this.io, { mode, subjectId: join.subjectId, rated: false, source: "bot", a: userId, b: bot.id });
     } catch (e) {
       console.error("startBot failed", e);
     }
   }
 }
-
-const cfgCount = (mode: DuelMode) => ({ bullet: 5, blitz: 7, rapid: 10, daily: 10 })[mode];

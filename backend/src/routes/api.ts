@@ -6,6 +6,7 @@ import { db, schema } from "../db/index.js";
 import { authOptional, authRequired, signToken } from "../auth.js";
 import { aiEnabled, explainAnswer, generateQuiz } from "../ai/openai.js";
 import { toFull } from "../realtime/data.js";
+import { challengeInfo, createChallenge, findChallenge, statusOf } from "../realtime/challenges.js";
 import { PROVISIONAL_RD } from "../rating/glicko.js";
 
 export const api = Router();
@@ -323,5 +324,38 @@ api.post(
       .orderBy(sql`random()`)
       .limit(body.count);
     res.json({ source: "bank", questions: bank.map(toFull) });
+  }),
+);
+
+// ---------- Friend challenge via link /d/:code (PRD §4.1.3) ----------
+api.post(
+  "/challenges",
+  authRequired,
+  wrap(async (req, res) => {
+    const body = z.object({ subjectId: z.enum(SUBJECTS), mode: z.enum(["bullet", "blitz", "rapid"]), rated: z.boolean().default(false) }).parse(req.body);
+    const row = await createChallenge(req.user!.id, body.subjectId, body.mode, body.rated);
+    res.status(201).json(await challengeInfo(row, req.user!.id));
+  }),
+);
+
+api.get(
+  "/challenges/:code",
+  authOptional,
+  wrap(async (req, res) => {
+    const row = await findChallenge(String(req.params.code));
+    if (!row) return res.status(404).json({ error: "not_found" });
+    res.json(await challengeInfo(row, req.user?.id));
+  }),
+);
+
+api.delete(
+  "/challenges/:code",
+  authRequired,
+  wrap(async (req, res) => {
+    const row = await findChallenge(String(req.params.code));
+    if (!row) return res.status(404).json({ error: "not_found" });
+    if (row.creatorId !== req.user!.id) return res.status(403).json({ error: "forbidden" });
+    if (statusOf(row) === "open") await db.update(schema.challenges).set({ status: "cancelled" }).where(eq(schema.challenges.code, row.code));
+    res.json({ ok: true });
   }),
 );

@@ -6,12 +6,16 @@ import { corsOrigins } from "../config.js";
 import { verifyToken } from "../auth.js";
 import { activeDuels, userRoom } from "./duel.js";
 import { Matchmaker } from "./matchmaker.js";
+import { Rematches } from "./rematch.js";
+import { Challenges } from "./challenges.js";
 
 export function createRealtime(http: HttpServer) {
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
     cors: { origin: corsOrigins, credentials: true },
   });
   const mm = new Matchmaker(io);
+  const rematches = new Rematches(io);
+  const challenges = new Challenges(io, mm);
 
   io.use((socket, next) => {
     const token = (socket.handshake.auth as { token?: string })?.token;
@@ -31,16 +35,35 @@ export function createRealtime(http: HttpServer) {
       if (live) return live.resync(user.id);
       void mm.join(user.id, p);
     });
-    socket.on("queue.leave", () => mm.leave(user.id));
+    socket.on("queue.leave", () => {
+      mm.leave(user.id);
+      challenges.leave(user.id);
+    });
+    socket.on("rematch.request", (p) => typeof p?.duelId === "string" && rematches.request(user.id, p.duelId));
+    socket.on("rematch.accept", (p) => typeof p?.duelId === "string" && rematches.request(user.id, p.duelId));
+    socket.on("rematch.decline", (p) => typeof p?.duelId === "string" && rematches.decline(user.id, p.duelId));
+    socket.on("challenge.wait", (p) => {
+      const live = activeDuels.get(user.id);
+      if (live) return live.resync(user.id);
+      if (typeof p?.code === "string") void challenges.wait(user.id, p.code).catch((e) => console.error("challenge.wait", e));
+    });
+    socket.on("challenge.accept", (p) => {
+      const live = activeDuels.get(user.id);
+      if (live) return live.resync(user.id);
+      if (typeof p?.code === "string") void challenges.accept(user.id, p.code).catch((e) => console.error("challenge.accept", e));
+    });
     socket.on("answer.submit", (p) => activeDuels.get(user.id)?.submit(user.id, p));
     socket.on("reaction.send", (p) => activeDuels.get(user.id)?.react(user.id, p.code));
     socket.on("client.focus_lost", () => activeDuels.get(user.id)?.focusLost(user.id));
     socket.on("duel.resign", () => activeDuels.get(user.id)?.resign(user.id));
     socket.on("disconnect", () => {
       // Keep the duel running (PRD §4.12: 30 s grace); only drop from the queue.
-      if ((io.sockets.adapter.rooms.get(userRoom(user.id))?.size ?? 0) === 0) mm.leave(user.id);
+      if ((io.sockets.adapter.rooms.get(userRoom(user.id))?.size ?? 0) === 0) {
+        mm.leave(user.id);
+        challenges.leave(user.id);
+      }
     });
   });
 
-  return { io, mm };
+  return { io, mm, rematches, challenges };
 }

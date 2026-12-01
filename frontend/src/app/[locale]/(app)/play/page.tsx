@@ -2,7 +2,7 @@
 
 import { Dropdown } from "@/components/kit/dropdown";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Check, ChevronDown, Copy, Grid2x2, Link2, Plus, Settings2, Swords, Timer, Trophy, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -14,6 +14,8 @@ import { Modal, Toggle, SubjectDot, subjectName } from "@/components/kit";
 import { SUBJECT_TREE, subjectById } from "@/mocks/db/content";
 import { useDuelHistory, useFriends, useMe, sendMessage, USERS } from "@/lib/api";
 import { MODE_CONFIG, type DuelMode } from "@/lib/types/domain";
+import type { ChallengeInfo } from "@/lib/types/events";
+import { createChallenge, USE_BACKEND } from "@/lib/backend";
 import { cn } from "@/lib/utils";
 
 const MODES: { id: DuelMode; name: string }[] = [
@@ -38,7 +40,22 @@ export default function PlayPage() {
   const [custom, setCustom] = useState(false);
   const [invite, setInvite] = useState(false);
   const [invited, setInvited] = useState<string | null>(null);
-  const code = useMemo(() => Math.random().toString(36).slice(2, 8).toUpperCase(), []);
+  const localCode = useMemo(() => Math.random().toString(36).slice(2, 8).toUpperCase(), []);
+  // Real mode: the link is a server-side challenge (single use, expires); mock mode keeps a local code.
+  const [created, setCreated] = useState<{ key: string; info: ChallengeInfo } | null>(null);
+  const challengeKey = `${subjectId}|${mode}|${rated}`;
+  const challenge = created?.key === challengeKey ? created.info : null;
+  useEffect(() => {
+    if (!USE_BACKEND || !invite) return;
+    let alive = true;
+    createChallenge(subjectId, mode, rated)
+      .then((info) => alive && setCreated({ key: `${subjectId}|${mode}|${rated}`, info }))
+      .catch(() => alive && toast.error("Havola yaratilmadi — server bilan aloqa yo‘q"));
+    return () => {
+      alive = false;
+    };
+  }, [invite, subjectId, mode, rated]);
+  const code = challenge?.code ?? localCode;
   const link = typeof window !== "undefined" ? `${window.location.origin}/d/${code}` : `/d/${code}`;
   const subject = subjectById(subjectId);
   const start = () => router.push(`/duel/live?subject=${subjectId}&mode=${mode}&rated=${rated ? 1 : 0}`);
@@ -167,6 +184,17 @@ export default function PlayPage() {
               </a>
             </div>
           </div>
+          {USE_BACKEND && (
+            <PressKey
+              tone="primary"
+              size="lg"
+              block
+              disabled={!challenge}
+              onClick={() => challenge && router.push(`/duel/live?challenge=${challenge.code}&host=1&subject=${challenge.subjectId}&mode=${challenge.mode}&rated=${challenge.rated ? 1 : 0}`)}
+            >
+              <Swords /> {challenge ? "Do‘stni kutish" : "Havola yaratilmoqda…"}
+            </PressKey>
+          )}
           <ul className="-mx-2 max-h-64 overflow-y-auto">
             {friends.map(({ user: u }) => (
               <li key={u.id} className="flex items-center gap-3 rounded-md px-2 py-2">

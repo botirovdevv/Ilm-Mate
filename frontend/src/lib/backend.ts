@@ -5,6 +5,8 @@
  * Auth is the demo `dev-login` for now; swap for Telegram/phone/Google later — callers only need a token.
  */
 import { useSession } from "@/lib/stores/session-store";
+import type { ChallengeInfo } from "@/lib/types/events";
+import type { DuelMode } from "@/lib/types/domain";
 
 export const USE_BACKEND = process.env.NEXT_PUBLIC_USE_MOCK === "0" && !!process.env.NEXT_PUBLIC_API_URL;
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
@@ -58,4 +60,19 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   });
   if (!res.ok) throw new Error(`${path}: ${res.status}`);
   return (await res.json()) as T;
+}
+
+// ---------- Friend challenge via link /d/:code ----------
+export function createChallenge(subjectId: string, mode: DuelMode, rated: boolean) {
+  return apiPost<ChallengeInfo>("/challenges", { subjectId, mode, rated });
+}
+
+/** null when the code does not exist. */
+export async function fetchChallenge(code: string): Promise<ChallengeInfo | null> {
+  try {
+    return await apiGet<ChallengeInfo>(`/challenges/${encodeURIComponent(code)}`);
+  } catch (e) {
+    if (e instanceof Error && e.message.endsWith(": 404")) return null;
+    throw e;
+  }
 }

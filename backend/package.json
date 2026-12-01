@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx src/db/seed.ts",
-    "smoke": "tsx scripts/smoke-duel.ts"
+    "smoke": "tsx scripts/smoke-duel.ts",
+    "smoke:social": "tsx scripts/smoke-social.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

@@ -20,6 +20,7 @@ pnpm db:seed                # questions + demo users + bots (idempotent)
 pnpm dev                    # http://localhost:4000  (REST: /api, Socket.IO on the same port)
 pnpm typecheck
 pnpm smoke                  # e2e: two users play a full duel over Socket.IO (server must be running)
+pnpm smoke:social           # e2e: friend link (/d/:code) duel, rematch accept/decline, bot rematch
 ```
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
 
@@ -36,10 +37,13 @@ src/
     matchmaker.ts       in-memory queue, rating window ±75 → +50/5 s → ±400, bot after 25 s
     duel.ts             Duel class: server clock, scoring, winner rules, Glicko-2, persistence
     data.ts             player summaries, question picker (PRD §4.5), bot selection
+    rematch.ts          rematch offers after duel.end (in-memory, 2 min window)
+    challenges.ts       friend challenge links /d/:code (DB table `challenges`, waiting hosts in memory)
   rating/glicko.ts      Glicko-2 wrapper (min RD 50, provisional RD > 110)
   routes/api.ts         all REST endpoints
   ai/openai.ts          explainAnswer(), generateQuiz()
 scripts/smoke-duel.ts   end-to-end duel test
+scripts/smoke-social.ts friend link duel + rematch (human and bot) + error cases  (pnpm smoke:social)
 ```
 
 ## Rules that must not be broken
@@ -70,8 +74,14 @@ scripts/smoke-duel.ts   end-to-end duel test
 | POST | /reports | ✓ | 3 reports on a question pull it from duels |
 | POST | /ai/explain | opt | `{ questionId, picked }` → `{ text, source: "ai" \| "fallback" }` |
 | POST | /ai/quiz | opt | `{ subjectId, count, sourceText? }` → AI questions or random bank questions |
+| POST | /challenges | ✓ | `{ subjectId, mode: bullet\|blitz\|rapid, rated? }` → 201 ChallengeInfo (6-char code, 1 h TTL) |
+| GET | /challenges/:code | opt | ChallengeInfo (`status`: open/accepted/expired/cancelled, `isMine`), 404 if unknown |
+| DELETE | /challenges/:code | ✓ | creator cancels an open challenge |
 
 DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
 
 ## Socket.IO events
-See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`.
+See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`, `rematch.request|accept|decline {duelId}`, `challenge.wait|accept {code}`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`, `rematch.offered`, `rematch.declined`, `challenge.error`.
+
+Rematch: either player sends `rematch.request {duelId}` within 2 min of `duel.end`; the other gets `rematch.offered`; `rematch.accept` (or both requesting) starts a new duel with the same subject/mode/rated and sends `match.found` to both. Vs a bot the bot accepts immediately. `rematch.declined.reason`: declined / expired / unavailable (opponent offline, busy, or rematch already played).
+Friend link: creator `POST /challenges`, then sends `challenge.wait {code}` from the duel page; the friend sends `challenge.accept {code}` → one duel (source `link`). The code is claimed atomically (single use). `challenge.error.reason`: not_found, expired, used, cancelled, own, not_owner, host_offline (creator isn't waiting), busy. Both events re-sync instead if the user already has a live duel.
