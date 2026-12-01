@@ -11,6 +11,7 @@ import {
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { IntegrityReason } from "../contract/events.js";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -113,6 +114,9 @@ export const duelPlayers = pgTable(
     ratingAfter: real("rating_after"),
     outcome: text("outcome", { enum: ["win", "loss", "draw"] }),
     tabSwitches: integer("tab_switches").notNull().default(0),
+    /** Anti-cheat (PRD §4.11): set at duel end by realtime/anticheat.ts. */
+    suspicious: boolean("suspicious").notNull().default(false),
+    suspicionReasons: jsonb("suspicion_reasons").$type<IntegrityReason[]>().notNull().default([]),
     xp: integer("xp").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.duelId, t.userId] }), index("duel_players_user_idx").on(t.userId)],

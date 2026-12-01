@@ -99,6 +99,8 @@
     "unrated": "Unrated duel — rating unchanged",
     "ratedLabel": "Rated",
     "unratedLabel": "Unrated",
+    "flaggedMe": "Result flagged for review",
+    "flaggedOpponent": "Opponent's result flagged for review",
     "avgTime": "Avg. time"
   },
   "home": {

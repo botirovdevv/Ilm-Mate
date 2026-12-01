@@ -36,6 +36,7 @@ src/
     matchmaker.ts       in-memory queue, rating window ±75 → +50/5 s → ±400, bot after 25 s
     duel.ts             Duel class: server clock, scoring, winner rules, Glicko-2, persistence
     data.ts             player summaries, question picker (PRD §4.5), bot selection
+    anticheat.ts        PRD §4.11 statistical checks at duel end → `suspicious` + reasons per player
   rating/glicko.ts      Glicko-2 wrapper (min RD 50, provisional RD > 110)
   routes/api.ts         all REST endpoints
   ai/openai.ts          explainAnswer(), generateQuiz()

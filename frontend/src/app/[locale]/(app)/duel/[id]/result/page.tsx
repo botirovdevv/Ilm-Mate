@@ -3,7 +3,7 @@
 import { use, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { animate, motion } from "motion/react";
-import { RotateCcw, Share2, Swords, UserPlus } from "lucide-react";
+import { RotateCcw, Share2, ShieldAlert, Swords, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "@/i18n/navigation";
 import { fetchDuelRecord, type DuelRecord } from "@/lib/realtime/duel-records";
@@ -69,6 +69,11 @@ export default function DuelResultPage({ params }: { params: Promise<{ id: strin
           {t(end.outcome)}
         </h1>
         {end.reason === "resign" && <p className="mt-1 text-[13px] font-semibold text-fg-muted">{t("resigned")}</p>}
+        {(end.integrity?.me.suspicious || end.integrity?.opponent.suspicious) && (
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-black/20 px-2.5 py-1 text-[12px] font-semibold text-fg-muted">
+            <ShieldAlert className="size-3.5" /> {t(end.integrity?.me.suspicious ? "flaggedMe" : "flaggedOpponent")}
+          </p>
+        )}
       </div>
 
       <div className="space-y-5 p-5">

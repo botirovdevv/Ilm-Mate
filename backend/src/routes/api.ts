@@ -127,6 +127,10 @@ async function duelRecord(duelId: string, viewerId?: string) {
       totalTimeMs: { me: meRow.totalTimeMs, opponent: oppRow.totalTimeMs },
       rating: { before: Math.round(meRow.ratingBefore), after: Math.round(meRow.ratingAfter ?? meRow.ratingBefore), delta: Math.round(meRow.ratingAfter ?? meRow.ratingBefore) - Math.round(meRow.ratingBefore) },
       xp: meRow.xp,
+      integrity: {
+        me: { suspicious: meRow.suspicious, reasons: meRow.suspicionReasons },
+        opponent: { suspicious: oppRow.suspicious, reasons: oppRow.suspicionReasons },
+      },
     },
     finishedAt: duel.endedAt?.getTime() ?? duel.startedAt.getTime(),
   };

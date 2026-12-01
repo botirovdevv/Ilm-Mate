@@ -16,6 +16,7 @@ import type {
 } from "../contract/events.js";
 import { getRating, toPublic, type DbQuestion } from "./data.js";
 import { rateDuel } from "../rating/glicko.js";
+import { assessPlayer } from "./anticheat.js";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents>;
 type Seat = 0 | 1;
@@ -277,6 +278,15 @@ export class Duel {
     const [na, nb] = ratedForReal ? rateDuel(ra, rb, scoreA as 0 | 0.5 | 1) : [ra, rb];
     const xpFor = (o: DuelOutcome) => 10 + (o === "win" ? 10 : 0);
     const winnerId = outcomeA === "win" ? A.summary.id : outcomeA === "loss" ? B.summary.id : null;
+    const integrity = [A, B].map((p) =>
+      assessPlayer({
+        rating: p.summary.rating,
+        tabSwitches: p.tabSwitches,
+        isBot: p.isBot,
+        questions: this.questions,
+        answers: p.answers.map((a) => ({ questionId: a.questionId, isCorrect: a.isCorrect, timeMs: a.timeMs, answered: a.answer !== null })),
+      }),
+    );
 
     await db.transaction(async (tx) => {
       await tx.update(schema.duels).set({ status: "finished", endedAt: new Date(), winnerId, reason }).where(eq(schema.duels.id, this.id));
@@ -295,6 +305,8 @@ export class Duel {
           ratingAfter: after.rating,
           outcome,
           tabSwitches: st.tabSwitches,
+          suspicious: integrity[seat].suspicious,
+          suspicionReasons: integrity[seat].reasons,
           xp: st.isBot ? 0 : xpFor(outcome),
         });
         if (st.answers.length) {
@@ -347,6 +359,7 @@ export class Duel {
         totalTimeMs: { me: me.correctTimeMs, opponent: other.correctTimeMs },
         rating: { before: Math.round(before.rating), after: Math.round(after.rating), delta: Math.round(after.rating) - Math.round(before.rating) },
         xp: xpFor(outcome),
+        integrity: { me: integrity[seat], opponent: integrity[1 - seat] },
       };
     };
     for (const seat of [0, 1] as Seat[]) this.emitTo(seat, "duel.end", payload(seat));

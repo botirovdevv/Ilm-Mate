@@ -99,6 +99,8 @@
     "unrated": "Reytingsiz duel — reyting o‘zgarmadi",
     "ratedLabel": "Reytingli",
     "unratedLabel": "Reytingsiz",
+    "flaggedMe": "Natija tekshiruvga belgilandi",
+    "flaggedOpponent": "Raqib natijasi tekshiruvga belgilandi",
     "avgTime": "O‘rtacha vaqt"
   },
   "home": {

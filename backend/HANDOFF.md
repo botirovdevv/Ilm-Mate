@@ -33,7 +33,7 @@ Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 2. **Real login** (PRD §2.2): Telegram Login Widget, phone OTP, Google → issue the same JWT.
 3. **Persistence of the rest of the product** (currently only in the frontend mock DB): messages, notebooks (+ file upload, pgvector RAG per PRD §6.7), rooms (+ LiveKit), communities, leagues/XP weeks, tournaments, notifications, teacher classes/assignments, moderation queue.
 4. **Scale-out**: matchmaker queue and `activeDuels` are in-memory → move to Redis if running more than one instance.
-5. **Anti-cheat signals** (PRD §4.11): tab switches are stored; add the statistical checks and the "suspicious" flag on results.
+5. ~~Anti-cheat signals~~ — done (see "Anti-cheat" below). Follow-ups: a moderator view listing `duel_players.suspicious = true`, tuning thresholds on real data, and acting on repeat flags (e.g. exclude from leaderboard).
 6. Daily (async) duels, rematch (`rematch.request`), friend challenges via link (`/d/:code`).
 
 ## Deployment notes (Oracle Cloud VM planned)
@@ -51,3 +51,15 @@ Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 - Known gap: the header rating comes from the mock session store (1386) until the first `duel.end`; the server rating (e.g. 1368) is not loaded on login. Fixing it belongs with the "profile/home → real API" task.
 - `/d/[code]` "Qabul qilish" currently starts a bot game (friend link matching is not implemented on the backend).
 - Profile/home/leaderboard still use the mock hooks in `frontend/src/lib/api/index.ts`.
+
+## Anti-cheat (PRD §4.11) — done 2026-12-01
+- `src/realtime/anticheat.ts` → `assessPlayer()` runs once per player in `Duel.finish()` (bots are never flagged). It only flags; outcome and rating are unchanged.
+- Reasons (`IntegrityReason` in the contract):
+  - `fast_correct` — ≥ 3 correct answers (and ≥ 50 % of correct ones) faster than the plausible minimum: max(1.2 s, min(read time of stem + options at 40 chars/s, 15 % of the question's `avgTimeSec`)).
+  - `accuracy_vs_rating` — ≥ 5 answered, correct count is ≥ 2.5 σ above the Elo expectation (player rating vs `difficultyRating`) and the median correct time is < 40 % of the question average.
+  - `tab_switches` — ≥ 3 focus losses, or ≥ 2 with ≥ 85 % accuracy.
+  - Thresholds live in the `ANTICHEAT` constant.
+- Persisted: `duel_players.suspicious` (bool) + `duel_players.suspicion_reasons` (jsonb string[]). Apply with `pnpm db:push`.
+- Contract: optional `DuelEndPayload.integrity = { me, opponent }` of `IntegrityFlag { suspicious, reasons }` (mirrored in the frontend). Sent in `duel.end` and in `end` of `GET /api/duels/:id`.
+- Frontend: Result page shows a small "flagged for review" badge when either side is flagged (i18n keys `result.flaggedMe` / `result.flaggedOpponent`).
+- `pnpm smoke` now also checks that the REST record includes `end.integrity`.

@@ -78,6 +78,15 @@ export interface DuelEndPayload {
   totalTimeMs: { me: number; opponent: number };
   rating: { before: number; after: number; delta: number };
   xp: number;
+  /** Anti-cheat signals (PRD §4.11), computed at duel end. Flags a result for review; never changes it. */
+  integrity?: { me: IntegrityFlag; opponent: IntegrityFlag };
+}
+
+export type IntegrityReason = "fast_correct" | "accuracy_vs_rating" | "tab_switches";
+
+export interface IntegrityFlag {
+  suspicious: boolean;
+  reasons: IntegrityReason[];
 }
 
 export interface ServerToClientEvents {
