@@ -1,3 +1,4 @@
 .claude/worktrees/
 /deploy.sh
 /backups/
+/data/
