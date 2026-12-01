@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { motion, useInView, useReducedMotion } from "motion/react";
+import { Pause, Play } from "lucide-react";
 import { useStore } from "zustand";
 import HomePage from "@/app/[locale]/(app)/home/page";
 import { AppSidebar } from "@/components/shell/app-sidebar";
@@ -47,8 +48,6 @@ const STEPS: Step[] = [
   { scene: "duel", ms: 1900, cursor: "rest", duel: "reveal" },
   { scene: "result", ms: 3200, cursor: "rest" },
 ];
-const ROUNDS = 2;
-const LAST = STEPS.length * ROUNDS - 1; // rests on the last result
 
 const SOURCE = MATH_QUESTIONS.find((q) => q.id === "m1") ?? MATH_QUESTIONS[0];
 const QUESTION: PublicQuestion = {
@@ -102,11 +101,11 @@ export function AppMockup() {
   const store = useMemo(() => createDuelStore(), []);
   const seeded = useStore(store, (s) => s.match !== null);
   const [i, setI] = useState(0);
-  const [hover, setHover] = useState(false);
+  // Loops while visible; the visitor can pause it (WCAG 2.2.2). Hover no longer pauses it.
+  const [paused, setPaused] = useState(false);
   const [scale, setScale] = useState(0);
   const [cursor, setCursor] = useState({ x: 0, y: 0, ready: false });
 
-  const done = i >= LAST;
   const step = STEPS[live ? i % STEPS.length : 0];
   const round = live ? Math.floor(i / STEPS.length) : 0;
   const before = user.rating + round * 14; // each round continues the story
@@ -124,10 +123,10 @@ export function AppMockup() {
 
   // Advance the script.
   useEffect(() => {
-    if (!live || !inView || hover || done) return;
+    if (!live || !inView || paused) return;
     const id = setTimeout(() => setI((n) => n + 1), STEPS[i % STEPS.length].ms);
     return () => clearTimeout(id);
-  }, [i, live, inView, hover, done]);
+  }, [i, live, inView, paused]);
 
   // Drive the demo duel store.
   useEffect(() => {
@@ -189,18 +188,25 @@ export function AppMockup() {
   );
 
   return (
-    <div
+    <figure
       ref={frame}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
       className="overflow-hidden rounded-[22px] border border-m-line bg-m-card shadow-m-lg"
-      role="img"
       aria-label="Ilm-Mate ilovasi: bosh sahifa, duel va natija"
     >
-      <div className="flex h-10 items-center gap-2 border-b border-m-line px-4" aria-hidden>
-        <span className="size-2.5 rounded-full bg-[#ff5f57]" />
-        <span className="size-2.5 rounded-full bg-[#febc2e]" />
-        <span className="size-2.5 rounded-full bg-[#28c840]" />
+      <div className="flex h-10 items-center gap-2 border-b border-m-line pl-4 pr-2">
+        <span className="size-2.5 rounded-full bg-[#ff5f57]" aria-hidden />
+        <span className="size-2.5 rounded-full bg-[#febc2e]" aria-hidden />
+        <span className="size-2.5 rounded-full bg-[#28c840]" aria-hidden />
+        {live && (
+          <button
+            type="button"
+            onClick={() => setPaused((v) => !v)}
+            aria-label={paused ? "Namoyishni davom ettirish" : "Namoyishni to‘xtatish"}
+            className="ml-auto grid size-8 place-items-center rounded-full text-m-muted transition-colors hover:bg-m-sunk hover:text-m-ink"
+          >
+            {paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+          </button>
+        )}
       </div>
       <div ref={viewport} className="relative overflow-hidden" style={{ aspectRatio: `${W} / ${H}` }} aria-hidden>
         {scale > 0 && (
@@ -254,6 +260,6 @@ export function AppMockup() {
           </motion.div>
         )}
       </div>
-    </div>
+    </figure>
   );
 }

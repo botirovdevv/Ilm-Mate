@@ -2,13 +2,14 @@
 
 import { useRef, useState } from "react";
 import { useInView, useMotionValueEvent, useScroll } from "motion/react";
-import { Check, Flame, Target, Zap } from "lucide-react";
+import { Check, Flame, Mail, Target, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { allTopics } from "@/mocks/db/content";
+import { allTopics, SUBJECT_TREE } from "@/mocks/db/content";
+import { GoogleIcon } from "./auth-shell";
 import { SectionTitle } from "./ui";
 
 const STEPS = [
-  { title: "Ro‘yxatdan o‘ting", text: "Maqsad va fanlarni tanlang, qisqa joylashtirish testini yeching — boshlang‘ich reyting tayyor." },
+  { title: "Ro‘yxatdan o‘ting", text: "Email yoki Google bilan bir daqiqada. Hamma 1200 reytingdan boshlaydi." },
   { title: "Duel o‘ynang", text: "Bot yoki tengdosh bilan Blitz: 7 savol, har biriga 60 soniya. Ikkalangizga bir xil savollar." },
   { title: "Xatoni tahlil qiling", text: "Natija, raqib tanlovi va AI tushuntirishi bir joyda. Zaif mavzular keyingi qadamni ko‘rsatadi." },
 ];
@@ -84,41 +85,35 @@ function Scene({ i }: { i: number }) {
   if (i === 0)
     return (
       <div className="space-y-3">
-        <div className="m-bounce-in rounded-2xl bg-m-card p-5 shadow-m">
-          <p className="text-[13px] font-medium text-m-muted">Maqsad</p>
-          <p className="m-display mt-1 text-[24px] font-bold text-m-ink">DTM / Milliy sertifikat</p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {["Matematika", "Ona tili", "Fizika"].map((s, k) => (
-              <span
-                key={s}
-                className={cn(
-                  "flex items-center gap-1 rounded-full px-3 py-1.5 text-[13px] font-semibold",
-                  k < 2 ? "bg-m-accent-tint text-m-accent-text" : "bg-m-sunk text-m-muted",
-                )}
-              >
-                {k < 2 && <Check className="size-3.5" strokeWidth={3} />} {s}
-              </span>
-            ))}
+        <div className="m-bounce-in space-y-2.5 rounded-2xl bg-m-card p-5 shadow-m">
+          <p className="m-display text-[22px] font-bold text-m-ink">Hisob yaratish</p>
+          <div className="flex h-11 items-center justify-center gap-2.5 rounded-full border border-m-line-strong text-[14px] font-semibold text-m-ink">
+            <span className="size-4 [&_svg]:size-4">
+              <GoogleIcon />
+            </span>
+            Google orqali davom etish
+          </div>
+          <div className="flex h-11 items-center gap-2 rounded-xl border border-m-line-strong px-3.5 text-[14px] text-m-ink">
+            <Mail className="size-4 text-m-muted" /> aziz@gmail.com
           </div>
         </div>
         <div className="m-bounce-in rounded-2xl bg-m-card p-5 shadow-m" style={{ animationDelay: "120ms" }}>
-          <div className="flex items-baseline justify-between">
-            <p className="text-[13px] font-medium text-m-muted">Joylashtirish testi</p>
-            <p className="tabular text-[13px] font-semibold text-m-ink">8 / 8</p>
+          <p className="text-[13px] font-medium text-m-muted">Boshlang‘ich reyting</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {SUBJECT_TREE.map((s) => (
+              <span key={s.id} className="flex items-center justify-between rounded-xl bg-m-sunk px-3 py-2 text-[13px] font-medium text-m-ink">
+                {s.name}
+                <span className="tabular font-bold">1200</span>
+              </span>
+            ))}
           </div>
-          <div className="mt-3 h-2 overflow-hidden rounded-full bg-m-line">
-            <div className="m-fill h-full rounded-full bg-m-accent" style={{ animationDelay: "250ms" }} />
-          </div>
-          <p className="mt-3 text-[13px] text-m-muted">
-            Boshlang‘ich reyting <strong className="tabular text-[15px] text-m-ink">1200</strong>
-          </p>
         </div>
         <div className="flex justify-end">
           <span className="m-drift flex items-center gap-2 rounded-full border border-m-line bg-m-card px-3.5 py-2 text-[13px] font-semibold text-m-ink shadow-m">
             <span className="grid size-5 place-items-center rounded-full bg-m-accent text-m-accent-fg">
               <Check className="size-3" strokeWidth={3.5} />
             </span>
-            Reja tayyor
+            Hisob tayyor
           </span>
         </div>
       </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { MotionConfig } from "motion/react";
-import { ArrowLeft, Send, Swords } from "lucide-react";
+import { ArrowLeft, Swords } from "lucide-react";
 import { Link, usePathname } from "@/i18n/navigation";
 import { Logo, LogoMark } from "@/components/brand/logo";
 import { cn } from "@/lib/utils";
@@ -120,13 +120,26 @@ function AuthSide() {
 export const authInput =
   "h-14 w-full rounded-2xl border border-m-line-strong bg-m-card px-4 text-[16px] text-m-ink outline-none transition-[border-color,box-shadow] placeholder:text-m-faint focus:border-m-accent focus:ring-4 focus:ring-[var(--m-accent-tint)]";
 
-export function AuthField({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+/** Label above, control, then the error (or hint). The control should use `id` and `aria-describedby={`${id}-note`}`. */
+export function AuthField({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: React.ReactNode }) {
   return (
-    <label className="block space-y-1.5">
-      <span className="text-[14px] font-medium text-m-ink">{label}</span>
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-[14px] font-medium text-m-ink">
+        {label}
+      </label>
       {children}
-      {hint && <span className="block text-[13px] text-m-muted">{hint}</span>}
-    </label>
+      {error ? (
+        <p id={`${id}-note`} role="alert" className="text-[13px] font-medium text-m-bad">
+          {error}
+        </p>
+      ) : (
+        hint && (
+          <p id={`${id}-note`} className="text-[13px] text-m-muted">
+            {hint}
+          </p>
+        )
+      )}
+    </div>
   );
 }
 
@@ -135,14 +148,6 @@ export function Divider() {
     <div className="my-5 flex items-center gap-3 text-[13px] text-m-muted">
       <span className="h-px flex-1 bg-m-line" /> yoki <span className="h-px flex-1 bg-m-line" />
     </div>
-  );
-}
-
-export function TelegramIcon() {
-  return (
-    <span className="grid size-6 place-items-center rounded-full bg-[#27a6e5] text-white">
-      <Send className="!size-3.5 -translate-x-px translate-y-px" />
-    </span>
   );
 }
 
