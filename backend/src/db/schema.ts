@@ -9,9 +9,10 @@ import {
   real,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import type { IntegrityReason } from "../contract/events.js";
+import type { ChatChallenge, IntegrityReason, NotificationKind } from "../contract/events.js";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -246,4 +247,55 @@ export const dailySeats = pgTable(
     forfeited: boolean("forfeited").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.duelId, t.seat] }), index("daily_seats_user_idx").on(t.userId), index("daily_seats_deadline_idx").on(t.deadline)],
+);
+
+/** 1:1 direct-message conversation (PRD §5.3). `userA` < `userB` (string order), so a pair has one row. */
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userA: uuid("user_a").notNull().references(() => users.id, { onDelete: "cascade" }),
+    userB: uuid("user_b").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Each side's read marker: messages from the other side created after it are unread. */
+    aReadAt: timestamp("a_read_at", { withTimezone: true }),
+    bReadAt: timestamp("b_read_at", { withTimezone: true }),
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("conversations_pair_idx").on(t.userA, t.userB),
+    index("conversations_a_idx").on(t.userA, t.lastMessageAt),
+    index("conversations_b_idx").on(t.userB, t.lastMessageAt),
+  ],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    conversationId: uuid("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+    senderId: uuid("sender_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["text", "duel_invite"] }).notNull().default("text"),
+    text: text("text").notNull(),
+    /** duel_invite only: the `/d/:code` challenge it carries. */
+    challenge: jsonb("challenge").$type<ChatChallenge>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("messages_conversation_idx").on(t.conversationId, t.createdAt)],
+);
+
+/** In-app notifications (PRD §5.5). `text`/`href` are rendered at insert time (Uzbek UI). */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<NotificationKind>().notNull(),
+    text: text("text").notNull(),
+    href: text("href").notNull(),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
 );

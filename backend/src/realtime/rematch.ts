@@ -4,6 +4,7 @@
 import type { Server } from "socket.io";
 import type { ClientToServerEvents, RematchDeclinedPayload, ServerToClientEvents } from "../contract/events.js";
 import { activeDuels, Duel, finishedDuels, isBusy, userRoom, type FinishedDuel } from "./duel.js";
+import { notifyRematchMissed } from "../social/notifications.js";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents>;
 
@@ -33,12 +34,30 @@ export class Rematches {
     const other = f.players[1 - seat];
     if (other.isBot || f.requested.has(other.id)) return void this.start(f);
     if (f.requested.has(userId)) return; // already waiting
-    if (isBusy(other.id) || !this.online(other.id)) return this.declined(userId, duelId, "unavailable");
+    if (isBusy(other.id) || !this.online(other.id)) {
+      // The opponent can't answer now (offline or already in another duel): leave them a notification.
+      this.missed(other.id, f, me.id);
+      return this.declined(userId, duelId, "unavailable");
+    }
     f.requested.add(userId);
     this.io.to(userRoom(other.id)).emit("rematch.offered", { duelId, from: me });
     setTimeout(() => {
-      if (f.requested.delete(userId) && !f.rematchDuelId) this.declined(userId, duelId, "expired");
+      if (f.requested.delete(userId) && !f.rematchDuelId) {
+        this.declined(userId, duelId, "expired");
+        this.missed(other.id, f, me.id);
+      }
     }, Math.max(0, f.expiresAt - Date.now())).unref();
+  }
+
+  /** One "rematch missed" notification per (duel, requester → opponent). */
+  private missedSent = new Set<string>();
+  private missed(to: string, f: FinishedDuel, fromId: string) {
+    const key = `${f.id}:${fromId}`;
+    if (this.missedSent.has(key)) return;
+    this.missedSent.add(key);
+    setTimeout(() => this.missedSent.delete(key), 10 * 60_000).unref();
+    const from = f.players.find((p) => p.id === fromId)!;
+    void notifyRematchMissed(to, from, f.subjectId, f.mode).catch((e) => console.error("rematch_missed notification", e));
   }
 
   decline(userId: string, duelId: string) {

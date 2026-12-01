@@ -2,7 +2,7 @@
 
 import { toast } from "sonner";
 import {
-  Award, Bell, ClipboardList, DoorOpen, Flame, Hourglass, Settings, Swords, Trophy, UserPlus, type LucideIcon,
+  Award, Bell, ClipboardList, DoorOpen, Flag, Flame, Hourglass, RotateCcw, Settings, Swords, Trophy, UserCheck, UserPlus, type LucideIcon,
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { EmptyLine, TitleRow } from "@/components/social/ui";
@@ -16,6 +16,9 @@ const KIND: Record<Kind, { icon: LucideIcon; color: string }> = {
   duel_invite: { icon: Swords, color: "#81b64c" },
   daily_turn: { icon: Hourglass, color: "#e8a33d" },
   friend_request: { icon: UserPlus, color: "#6aa6ff" },
+  friend_accepted: { icon: UserCheck, color: "#6aa6ff" },
+  rematch_missed: { icon: RotateCcw, color: "#e8a33d" },
+  duel_result: { icon: Flag, color: "#81b64c" },
   streak: { icon: Flame, color: "#fa8a3c" },
   league: { icon: Trophy, color: "#f2c14e" },
   room: { icon: DoorOpen, color: "#4bbf8c" },

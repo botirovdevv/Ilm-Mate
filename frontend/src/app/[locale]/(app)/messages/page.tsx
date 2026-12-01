@@ -15,10 +15,15 @@ import { ReportDialog } from "@/components/kit/report-dialog";
 import { PresenceAvatar, PresenceText } from "@/components/social/presence";
 import { EmptyLine, RowMenu, TitleRow } from "@/components/social/ui";
 import {
-  ALL_QUESTIONS, ME_ID, blockUser, looksLikePersonalData, markThreadRead, report, sendFriendRequest, sendMessage, timeAgo,
-  useFriends, useThreads, userById,
+  ALL_QUESTIONS, ME_ID, blockUser, inviteToDuel, looksLikePersonalData, markThreadRead, report, sendFriendRequest, sendMessage, timeAgo,
+  useFriends, useThread, useThreads, userById, waitingPath,
 } from "@/lib/api";
 import { clockTime, useMounted, useNow } from "@/lib/api/social";
+import { USE_BACKEND } from "@/lib/backend";
+import { subjectName } from "@/components/kit";
+import type { ChatChallenge } from "@/lib/types/events";
+
+const MODE_NAME: Record<string, string> = { bullet: "Bullet", blitz: "Blitz", rapid: "Rapid", daily: "Kunlik" };
 import { cn } from "@/lib/utils";
 
 const QUESTION_PREFIX = "Savol ulashildi: ";
@@ -33,7 +38,8 @@ export default function MessagesPage() {
 
 function MessagesWithParams() {
   const u = useSearchParams().get("u");
-  return <MessagesView initialUser={u && userById(u) ? u : null} />;
+  // Real mode: ?u is a server user id that may not be loaded yet; the chat loads the peer itself.
+  return <MessagesView initialUser={u && (USE_BACKEND || userById(u)) ? u : null} />;
 }
 
 function MessagesView({ initialUser }: { initialUser: string | null }) {
@@ -178,8 +184,29 @@ function MessagesView({ initialUser }: { initialUser: string | null }) {
 }
 
 function Chat({ userId, onBack }: { userId: string; onBack: () => void }) {
-  const user = userById(userId)!;
-  const thread = useThreads().find((t) => t.userId === userId);
+  const { thread, peer, hasMore, loadingOlder, loadOlder } = useThread(userId);
+  if (!peer) {
+    return (
+      <div className="grid flex-1 place-items-center">
+        <EmptyLine text="Yuklanmoqda…" />
+      </div>
+    );
+  }
+  return <ChatView userId={userId} user={peer} thread={thread} hasMore={hasMore} loadingOlder={loadingOlder} loadOlder={loadOlder} onBack={onBack} />;
+}
+
+function ChatView({
+  userId, user, thread, hasMore, loadingOlder, loadOlder, onBack,
+}: {
+  userId: string;
+  user: NonNullable<ReturnType<typeof useThread>["peer"]>;
+  thread: ReturnType<typeof useThread>["thread"];
+  hasMore: boolean;
+  loadingOlder: boolean;
+  loadOlder: () => void;
+  onBack: () => void;
+}) {
+  const router = useRouter();
   const friends = useFriends();
   const status = friends.find((f) => f.userId === userId)?.status;
   const isFriend = status === "accepted";
@@ -196,9 +223,11 @@ function Chat({ userId, onBack }: { userId: string; onBack: () => void }) {
     if (thread && thread.unread > 0) markThreadRead(userId);
   }, [thread, userId]);
 
+  // Scroll to the newest message when one arrives (not when older pages are prepended).
+  const lastId = messages[messages.length - 1]?.id;
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length]);
+  }, [lastId]);
 
   const send = () => {
     const t = text.trim();
@@ -208,8 +237,13 @@ function Chat({ userId, onBack }: { userId: string; onBack: () => void }) {
   };
 
   const inviteDuel = () => {
-    sendMessage(userId, "Duelga taklif: Matematika · Blitz", "duel_invite");
-    toast.success("Duel taklifi yuborildi");
+    inviteToDuel(userId, { subjectId: "math", mode: "blitz", rated: true })
+      .then((challenge) => {
+        toast.success("Duel taklifi yuborildi");
+        // Real mode: the friend opens /d/:code, so wait for them on the duel page.
+        if (challenge) router.push(waitingPath(challenge));
+      })
+      .catch(() => toast.error("Taklif yuborilmadi"));
   };
 
   const shareQuestion = (stem: string, topic: string) => {
@@ -265,9 +299,19 @@ function Chat({ userId, onBack }: { userId: string; onBack: () => void }) {
             </div>
           </div>
         )}
+        {hasMore && (
+          <div className="flex justify-center pb-2">
+            <button onClick={loadOlder} disabled={loadingOlder} className="h-9 rounded-md px-3 text-[13px] font-bold text-brand-text hover:bg-black/15 disabled:text-fg-faint">
+              {loadingOlder ? "Yuklanmoqda…" : "Oldingi xabarlar"}
+            </button>
+          </div>
+        )}
         {messages.map((m) => {
           const mine = m.from === ME_ID;
           const stamp = mounted ? clockTime(m.at) : timeAgo(m.at, now);
+          if (m.kind === "duel_invite" && m.challenge) {
+            return <InviteCard key={m.id} challenge={m.challenge} mine={mine} stamp={stamp} now={now} />;
+          }
           if (m.kind === "duel_invite") {
             return (
               <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
@@ -405,5 +449,40 @@ function Chat({ userId, onBack }: { userId: string; onBack: () => void }) {
         }}
       />
     </>
+  );
+}
+
+/** A duel invite that carries a real `/d/:code` challenge (real backend). */
+function InviteCard({ challenge: c, mine, stamp, now }: { challenge: ChatChallenge; mine: boolean; stamp: string; now: number }) {
+  const expired = c.expiresAt < now;
+  return (
+    <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
+      <div className="w-full max-w-[280px] rounded-lg bg-black/25 p-3">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-md bg-brand-tint text-brand-text">
+            <Swords className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[15px] font-bold text-fg">Duelga taklif</p>
+            <p className="text-[12.5px] text-fg-muted">
+              {subjectName(c.subjectId)} · {MODE_NAME[c.mode] ?? c.mode}
+              {c.rated ? " · reytingli" : ""}
+            </p>
+          </div>
+        </div>
+        {expired ? (
+          <p className="mt-3 text-[12.5px] text-fg-muted">Muddati o‘tgan</p>
+        ) : mine ? (
+          <Link href={waitingPath(c)} className={pressKey({ tone: "plain", size: "lg", block: true, className: "mt-3" })}>
+            Kutish
+          </Link>
+        ) : (
+          <Link href={`/d/${c.code}`} className={pressKey({ tone: "primary", size: "lg", block: true, className: "mt-3" })}>
+            Qabul qilish
+          </Link>
+        )}
+        <p className="tabular mt-2 text-right text-[11px] text-fg-faint">{stamp}</p>
+      </div>
+    </div>
   );
 }

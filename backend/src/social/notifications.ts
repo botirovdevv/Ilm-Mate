@@ -1,0 +1,116 @@
+// In-app notifications (PRD §5.5): stored in `notifications`, pushed live as `notification.new`.
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { db, schema } from "../db/index.js";
+import type { DuelMode, PlayerSummary } from "../contract/domain.js";
+import type { AppNotification, ChatChallenge, DuelOutcome, NotificationKind } from "../contract/events.js";
+import { SUBJECTS } from "../db/questions-data.js";
+import { emitToUser } from "../realtime/hub.js";
+
+type Row = typeof schema.notifications.$inferSelect;
+type Actor = NonNullable<AppNotification["actor"]>;
+
+const MODE_NAMES: Record<string, string> = { bullet: "Bullet", blitz: "Blitz", rapid: "Rapid", daily: "Kunlik" };
+export const subjectName = (id: string) => SUBJECTS.find((s) => s.id === id)?.name ?? id;
+export const duelLabel = (subjectId: string, mode: string) => `${subjectName(subjectId)} · ${MODE_NAMES[mode] ?? mode}`;
+
+function toDto(row: Row, actor?: Actor): AppNotification {
+  return { id: row.id, kind: row.kind, text: row.text, href: row.href, at: row.createdAt.getTime(), read: row.readAt !== null, ...(actor ? { actor } : {}) };
+}
+
+async function actorsById(ids: string[]) {
+  const unique = [...new Set(ids)];
+  if (!unique.length) return new Map<string, Actor>();
+  const rows = await db
+    .select({ id: schema.users.id, username: schema.users.username, name: schema.users.name, avatarColor: schema.users.avatarColor })
+    .from(schema.users)
+    .where(inArray(schema.users.id, unique));
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+/** Stores a notification and pushes it to the user's open tabs. Bots never get notifications. */
+export async function notify(input: { userId: string; kind: NotificationKind; text: string; href: string; actorId?: string; read?: boolean }) {
+  const target = await db.query.users.findFirst({ where: eq(schema.users.id, input.userId), columns: { role: true } });
+  if (!target || target.role === "bot") return null;
+  const [row] = await db
+    .insert(schema.notifications)
+    .values({ userId: input.userId, kind: input.kind, text: input.text, href: input.href, actorId: input.actorId, readAt: input.read ? new Date() : null })
+    .returning();
+  const actor = input.actorId ? (await actorsById([input.actorId])).get(input.actorId) : undefined;
+  const dto = toDto(row, actor);
+  emitToUser(input.userId, "notification.new", dto);
+  return dto;
+}
+
+export async function listNotifications(userId: string, opts: { limit: number; before?: string }) {
+  const conds = [eq(schema.notifications.userId, userId)];
+  if (opts.before) {
+    conds.push(sql`(${schema.notifications.createdAt}, ${schema.notifications.id}) < (select n2.created_at, n2.id from ${schema.notifications} n2 where n2.id = ${opts.before} and n2.user_id = ${userId})`);
+  }
+  const rows = await db
+    .select()
+    .from(schema.notifications)
+    .where(and(...conds))
+    .orderBy(desc(schema.notifications.createdAt), desc(schema.notifications.id))
+    .limit(opts.limit + 1);
+  const page = rows.slice(0, opts.limit);
+  const actors = await actorsById(page.map((r) => r.actorId).filter((x): x is string => !!x));
+  return { items: page.map((r) => toDto(r, r.actorId ? actors.get(r.actorId) : undefined)), hasMore: rows.length > opts.limit, unread: await unreadNotifications(userId) };
+}
+
+export async function unreadNotifications(userId: string) {
+  const [r] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(schema.notifications)
+    .where(and(eq(schema.notifications.userId, userId), isNull(schema.notifications.readAt)));
+  return r.n;
+}
+
+/** Marks the given notifications (or all when `ids` is empty/undefined) as read. */
+export async function markNotificationsRead(userId: string, ids?: string[]) {
+  const conds = [eq(schema.notifications.userId, userId), isNull(schema.notifications.readAt)];
+  if (ids?.length) conds.push(inArray(schema.notifications.id, ids));
+  await db.update(schema.notifications).set({ readAt: new Date() }).where(and(...conds));
+  return unreadNotifications(userId);
+}
+
+// ---------- Typed helpers (one per event that creates a notification) ----------
+type UserRef = { id: string; username: string };
+
+export const notifyFriendRequest = (to: string, from: UserRef) =>
+  notify({ userId: to, kind: "friend_request", text: `${from.username} do‘stlik so‘rovi yubordi`, href: "/friends?tab=requests", actorId: from.id });
+
+export const notifyFriendAccepted = (to: string, by: UserRef) =>
+  notify({ userId: to, kind: "friend_accepted", text: `${by.username} do‘stlik so‘rovingizni qabul qildi`, href: `/profile/${by.username}`, actorId: by.id });
+
+export const notifyChallengeLink = (to: string, from: UserRef, c: ChatChallenge) =>
+  notify({ userId: to, kind: "duel_invite", text: `${from.username} sizni ${duelLabel(c.subjectId, c.mode)} duelga chaqirdi`, href: `/d/${c.code}`, actorId: from.id });
+
+export const notifyRematchMissed = (to: string, from: PlayerSummary, subjectId: string, mode: DuelMode) =>
+  notify({ userId: to, kind: "rematch_missed", text: `${from.username} revansh taklif qildi (${duelLabel(subjectId, mode)}) — javob berilmadi`, href: `/profile/${from.username}`, actorId: from.id });
+
+const OUTCOME: Record<DuelOutcome, string> = { win: "G‘alaba", loss: "Mag‘lubiyat", draw: "Durang" };
+
+/**
+ * Duel result. If the player was connected when the duel ended (they saw the result screen) it is stored as
+ * already read, so it shows in the list without lighting the unread badge.
+ */
+export function notifyDuelResult(p: {
+  userId: string;
+  opponent: PlayerSummary;
+  duelId: string;
+  subjectId: string;
+  mode: DuelMode;
+  outcome: DuelOutcome;
+  delta: number | null;
+  seenLive: boolean;
+}) {
+  const delta = p.delta === null ? "" : ` (${p.delta >= 0 ? "+" : ""}${p.delta})`;
+  return notify({
+    userId: p.userId,
+    kind: "duel_result",
+    text: `${OUTCOME[p.outcome]}: ${p.opponent.username} bilan ${duelLabel(p.subjectId, p.mode)}${delta}`,
+    href: `/duel/${p.duelId}/result`,
+    actorId: p.opponent.id,
+    read: p.seenLive,
+  });
+}

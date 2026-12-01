@@ -1,5 +1,6 @@
 import type { DuelRecord } from "@/lib/realtime/duel-records";
 import type { DuelMode } from "@/lib/types/domain";
+import type { ChatChallenge } from "@/lib/types/events";
 import { QUESTIONS_BY_SUBJECT } from "@/mocks/questions";
 import { rng, int, pick } from "./rng";
 import { USERS, ME_ID, type MockUser } from "./users";
@@ -30,7 +31,8 @@ export const FEED: FeedItem[] = [
 ];
 
 // ---------- Messages ----------
-export interface Message { id: string; from: string; text: string; at: number; kind?: "text" | "duel_invite" | "question" }
+/** `challenge` (real backend only): the `/d/:code` link a duel_invite carries. */
+export interface Message { id: string; from: string; text: string; at: number; kind?: "text" | "duel_invite" | "question"; challenge?: ChatChallenge }
 export interface Thread { userId: string; messages: Message[]; unread: number }
 export const SEED_THREADS: Thread[] = [
   { userId: "u1", unread: 2, messages: [
@@ -161,7 +163,14 @@ export const BADGES: Badge[] = [
 ];
 
 // ---------- Notifications ----------
-export interface Notification { id: string; kind: "duel_invite" | "daily_turn" | "friend_request" | "streak" | "league" | "room" | "badge" | "assignment"; text: string; href: string; at: number; read: boolean }
+export interface Notification {
+  id: string;
+  kind: "duel_invite" | "daily_turn" | "friend_request" | "friend_accepted" | "rematch_missed" | "duel_result" | "streak" | "league" | "room" | "badge" | "assignment";
+  text: string;
+  href: string;
+  at: number;
+  read: boolean;
+}
 export const SEED_NOTIFICATIONS: Notification[] = [
   { id: "n1", kind: "duel_invite", text: "Sardor sizni Matematika · Blitz duelga chaqirdi", href: "/messages?u=u1", at: NOW - 10 * 60_000, read: false },
   { id: "n2", kind: "daily_turn", text: "Kunlik duelda navbat sizda (Otabek bilan)", href: "/daily-duels", at: NOW - 40 * 60_000, read: false },

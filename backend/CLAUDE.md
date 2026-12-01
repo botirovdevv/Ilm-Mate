@@ -23,7 +23,9 @@ pnpm smoke                  # e2e: two users play a full duel over Socket.IO (se
 pnpm test:auth              # Telegram hash unit checks + (server up) phone OTP / onboarding / Telegram e2e
 pnpm smoke:social           # e2e: friend link (/d/:code) duel, rematch accept/decline, bot rematch
 pnpm smoke:daily            # e2e: daily (async) duels over REST; start the server with DAILY_SWEEP_MS=2000 and pass the same env
+pnpm smoke:messages         # e2e: friends, DMs (live + pagination + unread), duel invite via message, notifications, block
 ```
+All smoke scripts take `BASE_URL=http://localhost:<port>`.
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
 
 ## Layout
@@ -42,11 +44,16 @@ src/
     anticheat.ts        PRD §4.11 statistical checks at duel end → `suspicious` + reasons per player
     rematch.ts          rematch offers after duel.end (in-memory, 2 min window)
     challenges.ts       friend challenge links /d/:code (DB table `challenges`, waiting hosts in memory)
+    hub.ts              `emitToUser()` / `isOnline()` so REST handlers and services can push to `user:<id>` rooms
   daily/daily.ts        daily (async) duels: create/join seek, serve question + server timer, answer, settle, expiry job
+  social/
+    messages.ts         1:1 conversations + messages, unread via per-side read markers, cursor pagination
+    notifications.ts    notify() (insert + `notification.new`), typed helpers per kind, list/read/unread
   rating/glicko.ts      Glicko-2 wrapper (min RD 50, provisional RD > 110)
   routes/api.ts         REST endpoints (mounts routes/auth.ts at /api/auth)
   routes/daily.ts       /api/daily REST (mounted from api.ts)
   routes/auth.ts        login endpoints: dev-login, telegram, google, phone OTP, username onboarding
+  routes/social.ts      friends, suggestions, block, messages, notifications, unread (mounted on /api)
   login/                accounts.ts (identities → users, default ratings, publicUser), telegram.ts (hash check),
                         google.ts (ID token via JWKS), otp.ts (codes + limits), sms.ts (console / Eskiz stub)
   ai/openai.ts          explainAnswer(), generateQuiz()
@@ -54,6 +61,7 @@ scripts/smoke-duel.ts   end-to-end duel test
 scripts/test-auth.ts    auth tests
 scripts/smoke-social.ts friend link duel + rematch (human and bot) + error cases  (pnpm smoke:social)
 scripts/smoke-daily.ts  daily duels: full play, per-question timeout, late answer, expiry job, forfeit/decline/resign, random seek, bot (pnpm smoke:daily)
+scripts/smoke-messages.ts social layer between two users (pnpm smoke:messages)
 ```
 
 ## Rules that must not be broken
@@ -92,7 +100,19 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | GET | /duels/:id/comments | – | review comments |
 | POST | /duels/:id/comments | ✓ | `{ questionId, text }` |
 | GET | /leaderboard?subject&mode&scope&region&limit | opt | provisional (RD>110) and bots excluded |
-| GET/POST/DELETE | /friends, /friends/:username, /friends/:username/accept | ✓ | pending/accepted |
+| GET | /friends | ✓ | `[{ user: card, status: accepted\|incoming\|outgoing\|blocked, since, h2h{w,l,d} }]`; `card` = public user + `ratings[]` (no history). Blocks by the other side are hidden |
+| GET | /friends/suggestions?limit= | ✓ | cards of humans near my math/blitz rating with no relation to me |
+| POST | /friends/:peer | ✓ | request (→ `friend_request` notification); if they already asked me it accepts. 403 `blocked` |
+| POST | /friends/:peer/accept | ✓ | accept their request (→ `friend_accepted` notification); 404 `no_request` |
+| POST | /friends/:peer/block | ✓ | replaces any relation with my block |
+| DELETE | /friends/:peer | ✓ | unfriend / cancel / decline / unblock (my block only) |
+| GET | /messages | ✓ | conversations newest first: `{ conversationId, peer: card, unread, lastMessage: ChatMessage, readAt }` |
+| GET | /messages/:peer?before=&limit= | ✓ | history page, oldest → newest: `{ conversationId, messages, hasMore, peerReadAt, peer }`; `before` = message id |
+| POST | /messages/:peer | ✓ | friends only (403 `not_friends`), 20 per 10 s (429). `{ kind:"text", text }` or `{ kind:"duel_invite", challenge?:{subjectId,mode,rated} \| code? }` → 201 ChatMessage. An invite creates a `/d/:code` challenge (or attaches my open one) + `duel_invite` notification |
+| POST | /messages/:peer/read | ✓ | moves my read marker to now → `message.read` to both sides |
+| GET | /notifications?before=&limit= | ✓ | `{ items: AppNotification[], hasMore, unread }` newest first |
+| POST | /notifications/read | ✓ | `{ ids? }` (all when omitted) → `{ unread }` |
+| GET | /unread | ✓ | `{ messages, conversations, notifications }` badge counters |
 | POST | /reports | ✓ | 3 reports on a question pull it from duels |
 | POST | /ai/explain | opt | `{ questionId, picked }` → `{ text, source: "ai" \| "fallback" }` |
 | POST | /ai/quiz | opt | `{ subjectId, count, sourceText? }` → AI questions or random bank questions |
@@ -117,4 +137,7 @@ DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
 See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`, `rematch.request|accept|decline {duelId}`, `challenge.wait|accept {code}`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`, `rematch.offered`, `rematch.declined`, `challenge.error`.
 
 Rematch: either player sends `rematch.request {duelId}` within 2 min of `duel.end`; the other gets `rematch.offered`; `rematch.accept` (or both requesting) starts a new duel with the same subject/mode/rated and sends `match.found` to both. Vs a bot the bot accepts immediately. `rematch.declined.reason`: declined / expired / unavailable (opponent offline, busy, or rematch already played).
+Social (server → client, sent to every tab of the user): `message.new` (ChatMessage, to both sender and recipient), `message.read` (`{ conversationId, readerId, peerId, at }`), `notification.new` (AppNotification). Sending is REST only. `:peer` in social routes accepts a user id or a username.
+Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at duel end).
+
 Friend link: creator `POST /challenges`, then sends `challenge.wait {code}` from the duel page; the friend sends `challenge.accept {code}` → one duel (source `link`). The code is claimed atomically (single use). `challenge.error.reason`: not_found, expired, used, cancelled, own, not_owner, host_offline (creator isn't waiting), busy. Both events re-sync instead if the user already has a live duel.

@@ -5,13 +5,13 @@ import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Heart, MessageCircle, PartyPopper, Swords, Trophy, User, UserMinus, UserPlus, X } from "lucide-react";
 import { Link, useRouter } from "@/i18n/navigation";
-import { PressKey, pressKey } from "@/components/game/press-key";
+import { PressKey } from "@/components/game/press-key";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { Tabs } from "@/components/kit";
 import { PresenceAvatar } from "@/components/social/presence";
 import { EmptyLine, RowMenu, SearchField, TitleRow } from "@/components/social/ui";
 import {
-  FEED, USERS, removeFriend, respondFriendRequest, sendFriendRequest, timeAgo, useFriends, useMe, userById,
+  FEED, inviteToDuel, removeFriend, respondFriendRequest, sendFriendRequest, timeAgo, useFriends, useMe, useSuggestedUsers, userById, waitingPath,
 } from "@/lib/api";
 import { restoreFriendship, useNow } from "@/lib/api/social";
 import { cn } from "@/lib/utils";
@@ -86,7 +86,21 @@ function Name({ username, rating }: { username: string; rating?: number }) {
 }
 
 function FriendsList({ list, onFind }: { list: FriendRow[]; onFind: () => void }) {
+  const router = useRouter();
   const [q, setQ] = useState("");
+  const [inviting, setInviting] = useState<string | null>(null);
+  // Real mode: sends a /d/:code challenge as a message and waits for the friend; mock: opens Play.
+  const challenge = (f: FriendRow) => {
+    setInviting(f.userId);
+    inviteToDuel(f.userId, { subjectId: "math", mode: "blitz", rated: true })
+      .then((c) => {
+        if (!c) return router.push("/play");
+        toast.success(`${f.user.username}ga taklif yuborildi`);
+        router.push(waitingPath(c));
+      })
+      .catch(() => toast.error("Taklif yuborilmadi"))
+      .finally(() => setInviting(null));
+  };
   const rows = useMemo(() => {
     const order = { online: 0, duel: 1, room: 2, offline: 3 } as const;
     const s = q.toLowerCase();
@@ -122,9 +136,9 @@ function FriendsList({ list, onFind }: { list: FriendRow[]; onFind: () => void }
                 <PresenceAvatar user={u} size={40} />
                 <Name username={u.username} rating={u.ratings.math.rating} />
               </Link>
-              <Link href="/play" className={pressKey({ tone: "plain", size: "md", className: "h-10 px-3 font-bold" })}>
+              <PressKey tone="plain" size="md" className="h-10 px-3 font-bold" disabled={inviting === f.userId} onClick={() => challenge(f)}>
                 <Swords /> <span className="hidden min-[360px]:inline">Chaqirish</span>
-              </Link>
+              </PressKey>
               <RowMenu
                 items={[
                   { label: "Xabar", icon: MessageCircle, href: `/messages?u=${u.id}` },
@@ -229,16 +243,7 @@ function Requests({ incoming, outgoing }: { incoming: FriendRow[]; outgoing: Fri
 function Suggestions() {
   const me = useMe();
   const friends = useFriends();
-  const myRating = me.ratings.math.rating;
-  // Snapshot so a just-requested user stays in the list with "Yuborildi".
-  const [candidates] = useState(() => {
-    const known = new Set(friends.map((f) => f.userId));
-    return USERS.filter((u) => !u.isMe && !known.has(u.id))
-      .map((u) => ({ user: u, diff: Math.abs(u.ratings.math.rating - myRating) }))
-      .filter((x) => x.diff <= 150)
-      .sort((a, b) => a.diff - b.diff)
-      .slice(0, 8);
-  });
+  const candidates = useSuggestedUsers().map((user) => ({ user }));
   const status = new Map(friends.map((f) => [f.userId, f.status]));
 
   if (candidates.length === 0) return <section className="rounded-lg bg-elev"><EmptyLine text="Hozircha tavsiya yo‘q" /></section>;

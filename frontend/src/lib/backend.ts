@@ -152,6 +152,17 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   }
 }
 
+/** Any method (e.g. DELETE) with the cached JWT. */
+export async function apiRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const token = await ensureLogin();
+  try {
+    return await request<T>(method, path, body, token);
+  } catch (e) {
+    if (e instanceof ApiError) onUnauthorized(e.status);
+    throw e;
+  }
+}
+
 // ---------- Friend challenge via link /d/:code ----------
 export function createChallenge(subjectId: string, mode: DuelMode, rated: boolean) {
   return apiPost<ChallengeInfo>("/challenges", { subjectId, mode, rated });

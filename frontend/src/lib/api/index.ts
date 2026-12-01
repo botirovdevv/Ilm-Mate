@@ -7,10 +7,10 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useDb } from "@/mocks/db/store";
-import { USERS, ME_ID, userById, userByUsername, SUBJECT_IDS, type MockUser } from "@/mocks/db/users";
+import { USERS, ME_ID, userById as mockUserById, userByUsername, SUBJECT_IDS, type MockUser } from "@/mocks/db/users";
 import {
   BADGES, FEED, NOW, REVIEW_STEPS, SEED_COMMUNITIES, SEED_TOURNAMENTS,
-  type Notebook, type Room, type RoomType, type Source,
+  type Notebook, type Room, type RoomType, type Source, type Thread,
 } from "@/mocks/db/world";
 import { ALL_QUESTIONS, QUESTIONS_BY_SUBJECT, questionById } from "@/mocks/questions";
 import { listDuelRecords, type DuelRecord } from "@/lib/realtime/duel-records";
@@ -21,8 +21,18 @@ import {
   useDuelHistoryServer, useLeaderboardServer, useMeServer, useUserServer,
   type LeaderboardRow, type LeaderboardScope,
 } from "./server";
+import {
+  blockUserServer, friendStatusServer, inviteToDuelServer, knownUser, markAllReadServer, markThreadReadServer,
+  removeFriendServer, respondFriendRequestServer, sendFriendRequestServer, sendMessageServer, useFriendsServer,
+  useNotificationsServer, useSuggestedUsersServer, useThreadServer, useThreadsServer, useUnreadServer,
+  type DuelInviteOptions, type FriendRow, type ThreadView,
+} from "./social-server";
+import type { ChatChallenge } from "@/lib/types/events";
 
-export { USERS, ME_ID, userById, userByUsername, BADGES, FEED, NOW, SEED_COMMUNITIES as COMMUNITIES, SEED_TOURNAMENTS as TOURNAMENTS, questionById, ALL_QUESTIONS, QUESTIONS_BY_SUBJECT, SUBJECT_IDS };
+/** Mock users, plus (real mode) users the social layer has loaded from the server (friends, chat peers). */
+export const userById = (id: string): MockUser | undefined => knownUser(id) ?? mockUserById(id);
+
+export { USERS, ME_ID, userByUsername, BADGES, FEED, NOW, SEED_COMMUNITIES as COMMUNITIES, SEED_TOURNAMENTS as TOURNAMENTS, questionById, ALL_QUESTIONS, QUESTIONS_BY_SUBJECT, SUBJECT_IDS };
 export type { MockUser };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -101,32 +111,55 @@ export function finishDaily(id: string, myScore: number) {
 }
 
 // ---------- Friends ----------
-export function useFriends() {
+// Real mode: /api/friends* (./social-server.ts). Mock: the local DB. Picked once at module load.
+export const useFriends: () => FriendRow[] = USE_BACKEND ? useFriendsServer : useFriendsMock;
+function useFriendsMock(): FriendRow[] {
   const friendships = useDb((s) => s.friendships);
   return useMemo(
-    () => friendships.map((f) => ({ ...f, user: userById(f.userId)! })).filter((f) => f.user),
+    () => friendships.map((f) => ({ ...f, user: mockUserById(f.userId)! })).filter((f) => f.user),
     [friendships],
   );
 }
-export function friendStatus(userId: string) {
-  return db().friendships.find((f) => f.userId === userId)?.status;
+export const friendStatus = USE_BACKEND ? friendStatusServer : (userId: string) => db().friendships.find((f) => f.userId === userId)?.status;
+
+/** People to suggest as friends (rating close to mine, not related yet). */
+export const useSuggestedUsers: () => MockUser[] = USE_BACKEND ? useSuggestedUsersServer : useSuggestedUsersMock;
+function useSuggestedUsersMock(): MockUser[] {
+  const me = useMeMock();
+  const friends = useFriendsMock();
+  // Snapshot so a just-requested user stays in the list with "Yuborildi".
+  const [list] = useState(() => {
+    const known = new Set(friends.map((f) => f.userId));
+    return USERS.filter((u) => !u.isMe && !known.has(u.id))
+      .map((u) => ({ u, diff: Math.abs(u.ratings.math.rating - me.ratings.math.rating) }))
+      .filter((x) => x.diff <= 150)
+      .sort((a, b) => a.diff - b.diff)
+      .slice(0, 8)
+      .map((x) => x.u);
+  });
+  return list;
 }
-export function sendFriendRequest(userId: string) {
+
+export const sendFriendRequest = USE_BACKEND ? sendFriendRequestServer : sendFriendRequestMock;
+function sendFriendRequestMock(userId: string) {
   db().set((s) => ({
     friendships: [...s.friendships.filter((f) => f.userId !== userId), { userId, status: "outgoing", since: Date.now(), h2h: { w: 0, l: 0, d: 0 } }],
   }));
 }
-export function respondFriendRequest(userId: string, accept: boolean) {
+export const respondFriendRequest = USE_BACKEND ? respondFriendRequestServer : respondFriendRequestMock;
+function respondFriendRequestMock(userId: string, accept: boolean) {
   db().set((s) => ({
     friendships: accept
       ? s.friendships.map((f) => (f.userId === userId ? { ...f, status: "accepted", since: Date.now() } : f))
       : s.friendships.filter((f) => f.userId !== userId),
   }));
 }
-export function removeFriend(userId: string) {
+export const removeFriend = USE_BACKEND ? removeFriendServer : removeFriendMock;
+function removeFriendMock(userId: string) {
   db().set((s) => ({ friendships: s.friendships.filter((f) => f.userId !== userId) }));
 }
-export function blockUser(userId: string) {
+export const blockUser = USE_BACKEND ? blockUserServer : blockUserMock;
+function blockUserMock(userId: string) {
   db().set((s) => ({
     friendships: [...s.friendships.filter((f) => f.userId !== userId), { userId, status: "blocked", since: Date.now(), h2h: { w: 0, l: 0, d: 0 } }],
   }));
@@ -138,10 +171,38 @@ export const filterProfanity = (t: string) =>
   BAD_WORDS.reduce((acc, w) => acc.replace(new RegExp(w, "gi"), "•".repeat(w.length)), t);
 export const looksLikePersonalData = (t: string) => /(\+?998[\s-]?\d{2}[\s-]?\d{3})|(\d{2}[\s-]?\d{3}[\s-]?\d{2}[\s-]?\d{2})|(manzil|uyim|ko‘cha)/i.test(t);
 
-export function useThreads() {
+// Real mode: /api/messages* + live `message.new` (./social-server.ts). Mock: local DB with a canned reply.
+export const useThreads: () => Thread[] = USE_BACKEND ? useThreadsServer : useThreadsMock;
+function useThreadsMock() {
   return useDb((s) => s.threads);
 }
-export function sendMessage(userId: string, text: string, kind: "text" | "duel_invite" = "text") {
+
+/** One conversation with its history (real mode pages older messages with `loadOlder`). */
+export type { ThreadView, DuelInviteOptions };
+export const useThread: (userId: string) => ThreadView = USE_BACKEND ? useThreadServer : useThreadMock;
+function useThreadMock(userId: string): ThreadView {
+  const thread = useThreadsMock().find((t) => t.userId === userId);
+  return { thread, peer: mockUserById(userId), hasMore: false, loadingOlder: false, loadOlder: () => {} };
+}
+
+export const sendMessage: (userId: string, text: string) => void = USE_BACKEND
+  ? (userId, text) => sendMessageServer(userId, filterProfanity(text))
+  : (userId, text) => sendMessageMock(userId, text);
+
+/**
+ * Invite a friend to a duel. Real mode: the server creates a `/d/:code` challenge and sends it as a message;
+ * resolves with the challenge (go to `waitingPath(challenge)` to wait for the friend). Mock: a local invite, null.
+ */
+export async function inviteToDuel(userId: string, o: DuelInviteOptions): Promise<ChatChallenge | null> {
+  if (USE_BACKEND) return inviteToDuelServer(userId, o);
+  const subject = { math: "Matematika", physics: "Fizika", uzlang: "Ona tili", history: "Tarix" }[o.subjectId] ?? o.subjectId;
+  sendMessageMock(userId, `Duelga taklif: ${subject} · ${o.mode[0].toUpperCase()}${o.mode.slice(1)}`, "duel_invite");
+  return null;
+}
+/** The challenger's waiting screen for a friend challenge. */
+export const waitingPath = (c: ChatChallenge) => `/duel/live?challenge=${c.code}&host=1&subject=${c.subjectId}&mode=${c.mode}&rated=${c.rated ? 1 : 0}`;
+
+function sendMessageMock(userId: string, text: string, kind: "text" | "duel_invite" = "text") {
   const msg = { id: uid(), from: ME_ID, text: filterProfanity(text), at: Date.now(), kind };
   db().set((s) => {
     const exists = s.threads.some((t) => t.userId === userId);
@@ -156,7 +217,8 @@ export function sendMessage(userId: string, text: string, kind: "text" | "duel_i
     db().set((s) => ({ threads: s.threads.map((t) => (t.userId === userId ? { ...t, messages: [...t.messages, reply] } : t)) }));
   }, 1400);
 }
-export function markThreadRead(userId: string) {
+export const markThreadRead = USE_BACKEND ? markThreadReadServer : markThreadReadMock;
+function markThreadReadMock(userId: string) {
   db().set((s) => ({ threads: s.threads.map((t) => (t.userId === userId ? { ...t, unread: 0 } : t)) }));
 }
 
@@ -260,11 +322,25 @@ export function addMistakes(questionIds: string[], source: "duel" | "test" | "ro
 }
 
 // ---------- Notifications ----------
-export function useNotifications() {
+// Real mode: /api/notifications + live `notification.new` (./social-server.ts).
+export const useNotifications = USE_BACKEND ? useNotificationsServer : useNotificationsMock;
+function useNotificationsMock() {
   return useDb((s) => s.notifications);
 }
-export function markAllRead() {
+export const markAllRead = USE_BACKEND ? markAllReadServer : markAllReadMock;
+function markAllReadMock() {
   db().set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) }));
+}
+
+/** Badge counters for the shell: unread messages and unread notifications. */
+export const useUnreadCounts: () => { messages: number; notifications: number } = USE_BACKEND ? useUnreadServer : useUnreadMock;
+function useUnreadMock() {
+  const threads = useDb((s) => s.threads);
+  const notifications = useDb((s) => s.notifications);
+  return useMemo(
+    () => ({ messages: threads.reduce((n, t) => n + t.unread, 0), notifications: notifications.filter((n) => !n.read).length }),
+    [threads, notifications],
+  );
 }
 
 // ---------- Review comments ----------

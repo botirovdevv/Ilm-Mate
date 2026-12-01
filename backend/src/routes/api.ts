@@ -1,10 +1,12 @@
 // REST API. Response shapes mirror the frontend types (frontend/src/lib/realtime/duel-records.ts, lib/types/domain.ts).
-import { Router, type Request, type Response } from "express";
+import { Router } from "express";
 import { z } from "zod";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
 import { authOptional, authRequired } from "../auth.js";
 import { auth } from "./auth.js";
+import { friendIds, social } from "./social.js";
+import { wrap } from "./wrap.js";
 import { publicUser, selfUser } from "../login/accounts.js";
 import { aiEnabled, explainAnswer, generateQuiz } from "../ai/openai.js";
 import { toFull } from "../realtime/data.js";
@@ -15,12 +17,6 @@ import { dailyRouter } from "./daily.js";
 export const api = Router();
 const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
 
-const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response) =>
-  fn(req, res).catch((e) => {
-    if (e instanceof z.ZodError) return res.status(400).json({ error: "invalid_input", issues: e.issues });
-    console.error(e);
-    res.status(500).json({ error: "internal" });
-  });
 
 api.get("/health", (_req, res) => res.json({ ok: true, ai: aiEnabled() }));
 
@@ -180,76 +176,8 @@ api.get(
   }),
 );
 
-// ---------- Friends (PRD §5.2) ----------
-async function friendIds(userId: string) {
-  const rows = await db
-    .select()
-    .from(schema.friendships)
-    .where(and(eq(schema.friendships.status, "accepted"), or(eq(schema.friendships.requesterId, userId), eq(schema.friendships.addresseeId, userId))));
-  return rows.map((r) => (r.requesterId === userId ? r.addresseeId : r.requesterId));
-}
-
-api.get(
-  "/friends",
-  authRequired,
-  wrap(async (req, res) => {
-    const me = req.user!.id;
-    const rows = await db.select().from(schema.friendships).where(or(eq(schema.friendships.requesterId, me), eq(schema.friendships.addresseeId, me)));
-    const ids = rows.map((r) => (r.requesterId === me ? r.addresseeId : r.requesterId));
-    const users = ids.length ? await db.select().from(schema.users).where(inArray(schema.users.id, ids)) : [];
-    res.json(
-      rows.map((r) => {
-        const otherId = r.requesterId === me ? r.addresseeId : r.requesterId;
-        const status = r.status === "pending" ? (r.requesterId === me ? "outgoing" : "incoming") : r.status;
-        const u = users.find((x) => x.id === otherId);
-        return { user: u && publicUser(u), status, since: r.createdAt };
-      }),
-    );
-  }),
-);
-
-async function userIdByName(username: string) {
-  return (await db.query.users.findFirst({ where: eq(schema.users.username, username.toLowerCase()) }))?.id;
-}
-
-api.post(
-  "/friends/:username",
-  authRequired,
-  wrap(async (req, res) => {
-    const other = await userIdByName(String(req.params.username));
-    if (!other || other === req.user!.id) return res.status(404).json({ error: "not_found" });
-    await db.insert(schema.friendships).values({ requesterId: req.user!.id, addresseeId: other }).onConflictDoNothing();
-    res.json({ ok: true });
-  }),
-);
-
-api.post(
-  "/friends/:username/accept",
-  authRequired,
-  wrap(async (req, res) => {
-    const other = await userIdByName(String(req.params.username));
-    if (!other) return res.status(404).json({ error: "not_found" });
-    await db
-      .update(schema.friendships)
-      .set({ status: "accepted" })
-      .where(and(eq(schema.friendships.requesterId, other), eq(schema.friendships.addresseeId, req.user!.id)));
-    res.json({ ok: true });
-  }),
-);
-
-api.delete(
-  "/friends/:username",
-  authRequired,
-  wrap(async (req, res) => {
-    const other = await userIdByName(String(req.params.username));
-    if (!other) return res.status(404).json({ error: "not_found" });
-    const me = req.user!.id;
-    await db
-      .delete(schema.friendships)
-      .where(or(and(eq(schema.friendships.requesterId, me), eq(schema.friendships.addresseeId, other)), and(eq(schema.friendships.requesterId, other), eq(schema.friendships.addresseeId, me))));
-    res.json({ ok: true });
-  }),
-);
+// ---------- Friends, direct messages, notifications (PRD §5.2–5.5): routes/social.ts ----------
+api.use(social);
 
 // ---------- Review comments & reports ----------
 api.get(

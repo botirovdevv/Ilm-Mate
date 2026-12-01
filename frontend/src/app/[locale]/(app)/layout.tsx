@@ -1,6 +1,7 @@
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { MobileTabBar, MobileTopBar } from "@/components/shell/mobile-nav";
 import { CommandPalette } from "@/components/shell/command-palette";
+import { SocialLive } from "@/components/shell/social-live";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -14,6 +15,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </div>
       <MobileTabBar />
       <CommandPalette />
+      <SocialLive />
     </div>
   );
 }
