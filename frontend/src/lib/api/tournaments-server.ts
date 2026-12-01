@@ -24,7 +24,9 @@ export function tournamentErrorText(e: unknown): string {
   switch (code) {
     case "closed": return "Ro‘yxatdan o‘tish yopilgan";
     case "full": return "O‘rinlar to‘lgan";
-    case "members_only": return "Faqat guruh a’zolari uchun";
+    case "members_only": return "Faqat guruh (sinf) a’zolari uchun";
+    case "not_class_teacher": return "Faqat sinf o‘qituvchisi sinf turnirini yaratadi";
+    case "class_not_found": return "Sinf topilmadi";
     case "rating_low": return `Reyting kamida ${(e as ApiError).body.minRating} bo‘lishi kerak`;
     case "rating_high": return `Reyting ${(e as ApiError).body.maxRating} dan oshmasligi kerak`;
     case "starts_too_soon": return "Boshlanish vaqti kamida 1 daqiqa keyin bo‘lsin";

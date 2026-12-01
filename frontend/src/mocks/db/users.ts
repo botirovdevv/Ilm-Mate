@@ -17,6 +17,8 @@ export interface MockUser {
   lastSeen: string;
   role: "student" | "teacher" | "moderator" | "admin";
   isMe?: boolean;
+  /** Real mode: badges earned on the server (`/users/:username` → `badges`). Mock users have none (static catalogue). */
+  badges?: { code: string; count: number; lastAt: number }[];
 }
 
 export const REGIONS = ["Toshkent", "Samarqand", "Farg‘ona", "Andijon", "Namangan", "Buxoro", "Xorazm", "Qashqadaryo", "Surxondaryo", "Navoiy", "Jizzax", "Sirdaryo", "Qoraqalpog‘iston"];

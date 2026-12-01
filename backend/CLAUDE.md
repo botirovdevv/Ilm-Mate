@@ -37,6 +37,9 @@ pnpm smoke:teacher          # e2e: teacher role, classes (join by code, roster, 
                             #   time limit, expiry), analytics, leaderboard, notebook-quiz assignment, due-soon/due-date job, classmate duel
 pnpm smoke:tournaments      # e2e: REST rules + a full arena, swiss and knockout played by scripted users over live duels
                             #   (start the server with TOURNEY_TICK_MS=500 TOURNEY_NOSHOW_MS=3000)
+pnpm smoke:moderation       # e2e: roles + make-admin CLI, reports (question/user-from-chat/message/post/comment/room), queue actions,
+                            #   bans (REST + socket + login refused), anti-cheat flags, pending questions, audit log, admin, class tournament
+pnpm make-admin <username> [admin|moderator|teacher|student]   # set a platform role from the CLI (default admin)
 ```
 All smoke scripts take `BASE_URL=http://localhost:<port>`.
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
@@ -99,6 +102,12 @@ src/
                         (ranks + prize XP), no-show forfeits, `tournament.updated` push, watchers, restart recovery, evening arena
   routes/tournaments.ts /api/tournaments REST (mounted from api.ts); TournamentError → status + `{ error, ...extra }`
 scripts/smoke-tournaments.ts tournaments end to end (pnpm smoke:tournaments)
+db/schema-moderation.ts  user_sanctions (warn/ban), moderation_log (audit), duel_flag_reviews, user_badges (re-exported from schema.ts)
+moderation/bans.ts    in-memory active-ban cache (boot + every 30 s + instant on ban/unban) read by authOptional + socket handshake
+moderation/moderation.ts  reports (createReport + snapshots), queue reads, actions, sanctions, flags, pending questions, audit, admin
+routes/moderation.ts  /api/mod/* (moderator + admin) and /api/admin/* (admin)
+badges/badges.ts      awardBadge() / badgesOf() — `champion` ("Turnir g‘olibi") at tournament finish
+scripts/smoke-moderation.ts, scripts/make-admin.ts
 scripts/smoke-duel.ts   end-to-end duel test
 scripts/test-auth.ts    auth tests
 scripts/smoke-social.ts friend link duel + rematch (human and bot) + error cases  (pnpm smoke:social)
@@ -164,7 +173,7 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | GET | /notifications?before=&limit= | ✓ | `{ items: AppNotification[], hasMore, unread }` newest first |
 | POST | /notifications/read | ✓ | `{ ids? }` (all when omitted) → `{ unread }` |
 | GET | /unread | ✓ | `{ messages, conversations, notifications }` badge counters |
-| POST | /reports | ✓ | 3 reports on a question pull it from duels |
+| POST | /reports | ✓ | ReportPayload `{ targetType: question\|user\|room\|message\|post\|comment, targetId, reason 2–200, context?: "chat" }` → `{ ok, id, duplicate }`. Target must exist (404; messages only by someone in the conversation), own → 400 `own`, same open report again = `duplicate` (no-op), 30/h (429). 3 reports on a question pull it from duels (`report_count < 3`) |
 | POST | /ai/explain | opt | `{ questionId, picked }` → `{ text, source: "ai" \| "fallback" }` |
 | POST | /ai/quiz | opt | `{ subjectId, count, sourceText? }` → AI questions or random bank questions |
 | POST | /challenges | ✓ | `{ subjectId, mode: bullet\|blitz\|rapid, rated? }` → 201 ChallengeInfo (6-char code, 1 h TTL) |
@@ -258,6 +267,19 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /tournaments/:id/join | ✓ | register (arena: also while live; resumes a pause) → TournamentInfo. 409 `closed` / `full` (+maxPlayers), 403 `members_only` / `rating_low` (+minRating, myRating) / `rating_high` (+maxRating, myRating). Idempotent |
 | POST | /tournaments/:id/withdraw | ✓ | upcoming: leave; live arena: pause; live swiss/knockout: withdraw for good (unplayed games forfeited). 404 `not_registered`, 409 `closed` |
 | DELETE | /tournaments/:id | ✓ | creator / community admin cancels an upcoming one (players get a `tournament` notification). 403 `forbidden`, 409 `not_upcoming` |
+| GET | /mod/summary | mod | ModSummary `{ reports (open targets), flagged, pending }`. `mod` = role moderator or admin, else 403 `forbidden` |
+| GET | /mod/reports?status=open\|all&limit= | mod | ModReportItem[]: reports grouped by target (open: most reported first), question / text snapshot / chat lines / author (`ModUserRef` with ban + warnings), reporters, `removed`, how it was closed |
+| POST | /mod/reports/action | mod | ModReportActionPayload `{ targetType, targetId, action: dismiss\|remove\|warn\|ban, days? (null = permanent), note?, removeContent? }` → `{ closed, status }`. dismiss: rejected (+ question `report_count` = 0); remove: question archived / post+comment soft-deleted / message text replaced / room closed (users: 400 `not_removable`); warn/ban the reported user or content author (400 `no_author`). 409 `no_open_reports` |
+| GET | /mod/duels?limit= | mod | ModFlaggedDuel[]: `duel_players.suspicious` without a review, risk 0–99, answer stats, other flags |
+| POST | /mod/duels/:duelId/:userId | mod | `{ action: dismiss\|warn\|ban, days?, note? }`; 404 `not_flagged`, 409 `already_reviewed` |
+| GET / POST | /mod/questions, /mod/questions/:id | mod | ModPendingQuestion[] (`status = pending`) / `{ action: approve\|reject }` (404 `not_pending`) |
+| GET | /mod/users/:id | mod | ModUserDetail (id or username): sanctions, report + flag counts |
+| POST | /mod/users/:id/warn | mod | `{ reason }` → `moderation` notification. Moderators can't act on staff, admins not on admins (403), nobody on themselves (400 `own`) |
+| POST / DELETE | /mod/users/:id/ban | mod | `{ days? (1–3650; omitted/null = permanent), reason }` (replaces an active ban, drops the user's sockets) / unban (409 `not_banned`) |
+| GET | /mod/log?limit=&user= | mod | ModLogEntry[] audit log, newest first |
+| GET | /admin/stats | admin | AdminStats `{ users, duelsToday (24 h), openReports, flagged, pending, banned }` |
+| GET | /admin/users?q=&limit= | admin | AdminUserRow[] (username / name / region search, staff first) |
+| POST | /admin/users/:id/role | admin | `{ role: student\|teacher\|moderator\|admin }` → ModUserRef (400 `own`) |
 | POST | /livekit/webhook | sig | LiveKit server → us (Authorization = LiveKit JWT with the body sha256; 401 otherwise). participant_joined → live + back in the room; participant_left → left; connection_aborted → not live |
 
 DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
@@ -289,7 +311,7 @@ Tables (`db/schema-teacher.ts`): `classes` (6-char code, subject, teacher), `cla
 - Attempts are server-authoritative like daily duels: one question at a time, time measured from `served_at`, deadline + 1.5 s grace; late answers / refreshes after the deadline close the attempt (rest = unanswered, score 0). Single answers are never marked; the result reveals correct answers + explanations only when no attempts are left or the due date passed (the teacher always sees them). Score = % correct; the best attempt counts.
 - Job `startTeacherJobs()` every `TEACHER_SWEEP_MS` (60 s): closes expired attempts, "due soon" (`ASSIGNMENT_DUE_SOON_HOURS`, 24) to students without a finished attempt (skipped for assignments created inside the window), due-date summary to the teacher. Expired attempts are also closed lazily on reads.
 - Notifications kind `assignment`: new (→ `/assignments/:id`), due soon, graded (stored read when the student finished on the result screen), teacher summary (→ `/teacher?c=…&tab=assignments`).
-- Not done: editing an assignment, late submissions, manual grading / open-answer questions, class tournaments (the "Sinf turniri" button is still the mock toast), XP for assignments.
+- Not done: editing an assignment, late submissions, manual grading / open-answer questions, XP for assignments. (Class tournaments: done, see "Moderation, roles, bans".)
 ### Tournaments
 Tables: `tournaments` (format arena/swiss/knockout, subject, mode, rated, status upcoming → live → finished / cancelled, `starts_at`, `duration_min`, `rounds`/`current_round`, rating limits, `max_players`, optional `community_id`, `prize_xp[]`), `tournament_players` (rating at registration, points, W/D/L, arena `streak`, `byes`, knockout `seed`/`eliminated_round`, `withdrawn` = arena pause / swiss-knockout withdrawal, final `rank` + granted `prize_xp`), `tournament_games` (round, slot, a, b (null = bye), `duel_id`, status pending/playing/done, result a/b/draw/bye/void/double_forfeit, `forfeit`, duel scores, tournament points + fire flags).
 - **Job** (`engine.ts`, every `TOURNEY_TICK_MS`, serialized per tournament by an in-memory lock): `tournament` notification "starting soon" `TOURNEY_REMIND_MIN` before; at `starts_at` < 2 players → cancelled (+notification), else live. Every game is `Duel.launch({ source: "tournament", tournament: { id, name, round, onEnd } })` with the tournament's `rated` flag; the players get `tournament.paired` and `match.found.tournament`; the duel's `onEnd` hook records the result. Tournament duels never offer a rematch. A `tournament.watch` from a player whose live duel belongs to that tournament re-syncs it (the duel page uses this instead of `queue.join`).
@@ -300,6 +322,14 @@ Tables: `tournaments` (format arena/swiss/knockout, subject, mode, rated, status
 - **Finish**: ranks stored; prize XP `prize_xp[rank-1]` (default 300/200/100) via `awardXp()` to players with at least one game; `tournament` result notification to everyone.
 - **Live push**: `tournament.updated` (TournamentDetail with each viewer's own `registered`/`joinBlock`, debounced 250 ms) to sockets in `tournament:<id>`.
 - **Community tournaments**: created by the community's admins (organizer = community name), only members can join. **Evening arena**: the server keeps a platform blitz arena at 20:00 Tashkent for today/tomorrow (subject rotates; `TOURNEY_AUTO_SCHEDULE=0` turns it off). Seed adds a sample swiss + a `dtm-matematika` knockout once.
+
+### Moderation, roles, bans (backend `src/moderation/`)
+- **Roles**: `users.role` moderator / admin = staff (queue); admin also roles + admin panel. Seed makes `aziz_dtm` (the frontend's default demo session) an admin; `pnpm make-admin <username> [role]` for real accounts (logged with actor null, `details.via = "cli"`).
+- **Reports** (`reports` + `content_author_id`, `snapshot`, `resolved_by/at`, `action`): queue item = all reports on one target. Chat reports (`context: "chat"`) snapshot the reported user's last 10 messages to the reporter.
+- **Bans** (`user_sanctions` kind ban, `until` null = permanent, `lifted_at`): `authOptional` (so every REST route) answers 403 `{ error: "banned", until, reason }`, the socket handshake fails with `banned`, every login endpoint refuses (403 `banned`), live sockets are dropped at ban time. Checked against an in-memory cache (`moderation/bans.ts`; refreshed every 30 s, so a ban from another instance/process applies within 30 s). Public reads without a token still work.
+- **Warnings**: `user_sanctions` kind warn + notification kind `moderation`. Every action goes to `moderation_log`.
+- **Badges** (`user_badges`): `/me` and `/users/:username` include `badges: UserBadge[]` (`{ code, count, lastAt }`); `champion` is awarded to rank 1 (with ≥ 1 game) when a tournament finishes.
+- **Class tournaments**: `TournamentCreatePayload.classId` (the class teacher only: 403 `not_class_teacher`, 404 `class_not_found`, 400 `bad_scope` with `communitySlug`), `tournaments.class_id`, `TournamentInfo.class`. Only the class's students + teacher can join (`members_only`), the list hides them from everyone else (`GET /tournaments?class=<id>` filters), students get a `tournament` notification on create.
 
 ## Socket.IO events
 Tournaments: client → server `tournament.watch|unwatch {tournamentId}`; server → client `tournament.updated` (TournamentDetail), `tournament.paired` (TournamentPairedPayload). Notification kind `tournament` (→ `/t/:id`: soon / started (arena) / round paired / result / cancelled).

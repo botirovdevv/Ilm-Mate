@@ -4,9 +4,10 @@ import { z } from "zod";
 import { authOptional, authRequired } from "../auth.js";
 import { SUBJECTS } from "../db/questions-data.js";
 import { broadcast, kick } from "../tournaments/engine.js";
-import { notifyTournament } from "../social/notifications.js";
+import { dueLabel, notify, notifyTournament } from "../social/notifications.js";
 import {
   cancelTournament,
+  classStudentIds,
   createTournament,
   joinTournament,
   listTournaments,
@@ -42,10 +43,11 @@ tournamentsRouter.get(
         status: z.enum(["upcoming", "live", "finished", "cancelled", "all"]).default("all"),
         community: z.string().max(60).optional(),
         mine: z.enum(["0", "1"]).optional(),
+        class: z.string().max(40).optional(),
         limit: z.coerce.number().int().min(1).max(100).default(50),
       })
       .parse(req.query);
-    res.json(await listTournaments(req.user?.id, { status: q.status, community: q.community, mine: q.mine === "1", limit: q.limit }));
+    res.json(await listTournaments(req.user?.id, { status: q.status, community: q.community, mine: q.mine === "1", classId: q.class, limit: q.limit }));
   }),
 );
 
@@ -64,6 +66,7 @@ const Create = z
     maxRating: z.number().int().min(0).max(4000).nullable().optional(),
     maxPlayers: z.number().int().min(2).max(500).nullable().optional(),
     communitySlug: z.string().max(60).optional(),
+    classId: z.string().max(40).optional(),
     prize: z.string().max(200).optional(),
   })
   .strict();
@@ -75,6 +78,7 @@ tournamentsRouter.post(
   handle(async (req, res) => {
     const row = await createTournament(req.user!, Create.parse(req.body));
     kick(row.id);
+    if (row.classId) void notifyClassTournament(row).catch((e) => console.error("class tournament notify", e));
     res.status(201).json((await toInfos([row], req.user!.id))[0]);
   }),
 );
@@ -121,3 +125,11 @@ tournamentsRouter.delete(
     res.json({ ok: true });
   }),
 );
+
+/** Class tournament created: every student of the class gets a `tournament` notification (→ /t/:id). */
+async function notifyClassTournament(t: { id: string; name: string; classId: string | null; organizer: string; startsAt: Date; createdBy: string | null }) {
+  const when = dueLabel(t.startsAt);
+  for (const userId of await classStudentIds(t.classId!)) {
+    await notify({ userId, kind: "tournament", text: `«${t.organizer}» sinf turniri: «${t.name}», ${when} — qo‘shiling`, href: `/t/${t.id}`, actorId: t.createdBy ?? undefined });
+  }
+}

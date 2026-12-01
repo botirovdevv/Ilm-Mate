@@ -17,8 +17,23 @@ function localInput(ms: number) {
   return d.toISOString().slice(0, 16);
 }
 
-/** Create-tournament form (real mode). With `community` it creates a community tournament (admins only). */
-export function CreateTournamentModal({ open, onClose, community, defaultSubject = "math" }: { open: boolean; onClose: () => void; community?: { slug: string; name: string }; defaultSubject?: string }) {
+/**
+ * Create-tournament form (real mode). With `community` it creates a community tournament (admins only); with `cls`
+ * a class tournament (the class teacher's "Sinf turniri": only that class's students can join, they get notified).
+ */
+export function CreateTournamentModal({
+  open,
+  onClose,
+  community,
+  cls,
+  defaultSubject = "math",
+}: {
+  open: boolean;
+  onClose: () => void;
+  community?: { slug: string; name: string };
+  cls?: { id: string; name: string };
+  defaultSubject?: string;
+}) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [format, setFormat] = useState<TournamentFormat>("arena");
@@ -30,7 +45,7 @@ export function CreateTournamentModal({ open, onClose, community, defaultSubject
   const [minRating, setMinRating] = useState("");
   const [maxRating, setMaxRating] = useState("");
   const [maxPlayers, setMaxPlayers] = useState(format === "knockout" ? "16" : "");
-  const [rated, setRated] = useState(true);
+  const [rated, setRated] = useState(!cls); // class tournaments default to unrated (friendly)
   const [busy, setBusy] = useState(false);
   const num = (s: string) => (s.trim() ? Number(s) : null);
 
@@ -38,7 +53,7 @@ export function CreateTournamentModal({ open, onClose, community, defaultSubject
     setBusy(true);
     try {
       const t = await createTournament({
-        name: name.trim() || `${community?.name ?? "Turnir"} — ${FORMAT_LABEL[format]}`,
+        name: name.trim() || `${community?.name ?? cls?.name ?? "Turnir"} — ${FORMAT_LABEL[format]}`,
         format,
         subjectId,
         mode,
@@ -50,6 +65,7 @@ export function CreateTournamentModal({ open, onClose, community, defaultSubject
         maxRating: num(maxRating),
         maxPlayers: num(maxPlayers),
         ...(community ? { communitySlug: community.slug } : {}),
+        ...(cls ? { classId: cls.id } : {}),
       });
       toast.success(`«${t.name}» yaratildi`);
       onClose();
@@ -65,7 +81,7 @@ export function CreateTournamentModal({ open, onClose, community, defaultSubject
     <Modal
       open={open}
       onClose={onClose}
-      title={community ? `Guruh turniri · ${community.name}` : "Turnir yaratish"}
+      title={community ? `Guruh turniri · ${community.name}` : cls ? `Sinf turniri · ${cls.name}` : "Turnir yaratish"}
       footer={
         <PressKey tone="primary" size="lg" block disabled={busy} onClick={() => void submit()}>
           Yaratish

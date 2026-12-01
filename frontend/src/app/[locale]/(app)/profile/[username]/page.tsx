@@ -10,9 +10,10 @@ import { RatingDelta, RatingSparkline, ResultChip } from "@/components/game/rati
 import { EmptyState, StatCell, StatGrid, Tabs, subjectName } from "@/components/kit";
 import { ReportDialog } from "@/components/kit/report-dialog";
 import {
-  BADGES, blockUser, removeFriend, report, sendFriendRequest, timeAgo,
+  blockUser, removeFriend, report, sendFriendRequest, timeAgo,
   useDuelHistory, useFriends, useLeague, useUser, useUserCommunities,
 } from "@/lib/api";
+import { profileBadges } from "@/lib/api/moderation";
 import { SUBJECT_TREE } from "@/mocks/db/content";
 import { rng } from "@/mocks/db/rng";
 import { cn } from "@/lib/utils";
@@ -174,10 +175,13 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
 
       {tab === "awards" && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {BADGES.map((b) => (
+          {profileBadges(user).map((b) => (
             <div key={b.id} title={b.description} className={cn("rounded-lg bg-elev p-4 text-center", !b.earnedAt && "opacity-35 grayscale")}>
               <Trophy className="mx-auto size-8 text-[#f2c14e]" />
-              <p className="mt-2 text-[14px] font-bold text-fg">{b.name}</p>
+              <p className="mt-2 text-[14px] font-bold text-fg">
+                {b.name}
+                {b.count && b.count > 1 ? <span className="tabular text-fg-muted"> ×{b.count}</span> : null}
+              </p>
               <p className="tabular text-[12px] text-fg-muted">{b.rarity}%</p>
             </div>
           ))}

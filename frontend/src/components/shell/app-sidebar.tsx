@@ -7,6 +7,7 @@ import { Logo } from "@/components/brand/logo";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { useSession } from "@/lib/stores/session-store";
 import { useUnreadCounts } from "@/lib/api";
+import { useNavAllowed } from "@/lib/api/moderation";
 import { cn } from "@/lib/utils";
 import { NAV_SECTIONS, type NavSection } from "./nav-config";
 
@@ -28,6 +29,7 @@ export function AppSidebar() {
   const user = useSession((s) => s.user);
   const openCommand = useCommand((s) => s.setOpen);
   const unread = useUnreadCounts();
+  const allowed = useNavAllowed();
   const [open, setOpen] = useState<string | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -75,7 +77,7 @@ export function AppSidebar() {
                 >
                   {s.groups.map((g, gi) => (
                     <div key={gi} className={cn(gi > 0 && "mt-1.5 border-t border-white/10 pt-1.5")}>
-                      {g.map((leaf) => {
+                      {g.filter((leaf) => allowed(leaf.key)).map((leaf) => {
                         const LeafIcon = leaf.icon;
                         return (
                           <Link
