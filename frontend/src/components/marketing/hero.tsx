@@ -32,7 +32,8 @@ export function Hero() {
   const hydrated = useHydrated();
   // The app window lies back and straightens up as the page scrolls.
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "start 0.25"] });
-  const rotateX = useTransform(scrollYProgress, [0, 1], [14, 0]);
+  // It never quite stands up: a slight lean (6°) stays at rest.
+  const rotateX = useTransform(scrollYProgress, [0, 1], [16, 6]);
   const scale = useTransform(scrollYProgress, [0, 1], [0.94, 1]);
   const tilt = hydrated && !reduce;
   const n1 = LINE_1.split(" ").length;

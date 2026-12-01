@@ -103,6 +103,11 @@ body:has(.mkt) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Nav anchors (#why, #how, #faq) glide to their section. */
+  html:has(.mkt) {
+    scroll-behavior: smooth;
+  }
+
   @keyframes m-word-in {
     from { opacity: 0; filter: blur(6px); translate: 0 0.45em; }
     to { opacity: 1; filter: blur(0); translate: 0 0; }
