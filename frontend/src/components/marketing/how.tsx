@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useInView, useMotionValueEvent, useScroll } from "motion/react";
+import { motion, useInView, useMotionValueEvent, useScroll } from "motion/react";
 import { Check, Flame, Mail, Target, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { allTopics, SUBJECT_TREE } from "@/mocks/db/content";
@@ -35,9 +35,10 @@ export function How() {
         {/* Desktop: list + one scene */}
         <div className="mx-auto mt-14 hidden max-w-5xl grid-cols-[1fr_1.1fr] items-center gap-16 lg:grid">
           <ol className="relative space-y-2 border-l-2 border-m-line pl-8">
-            <span
-              className="absolute -left-[2px] top-0 w-[2px] bg-m-accent transition-transform duration-500 ease-out"
-              style={{ height: "33.333%", transform: `translateY(${active * 100}%)` }}
+            {/* The rail fills as you scroll through the section, so progress is always visible. */}
+            <motion.span
+              className="absolute -left-[2px] top-0 h-full w-[2px] origin-top rounded-full bg-m-accent"
+              style={{ scaleY: scrollYProgress }}
               aria-hidden
             />
             {STEPS.map((s, i) => (
