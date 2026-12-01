@@ -39,6 +39,17 @@ const Env = z.object({
   XP_DAILY_CAP: z.coerce.number().int().positive().default(1000),
   /** How often the week-end job looks for groups whose week has ended, ms. */
   LEAGUE_SWEEP_MS: z.coerce.number().int().min(500).default(60_000),
+  // ---- AI Notebook (PRD §6.7) ----
+  /** Uploaded notebook files are stored here (one folder per user). Relative paths resolve from the working dir. */
+  UPLOAD_DIR: z.string().default("./uploads"),
+  /** Max size of one uploaded file, MB. */
+  UPLOAD_MAX_MB: z.coerce.number().positive().default(20),
+  /** Per-user storage quota (all notebook sources: files + pasted text), MB. */
+  UPLOAD_QUOTA_MB: z.coerce.number().positive().default(200),
+  /** Max sources per notebook. */
+  NOTEBOOK_MAX_SOURCES: z.coerce.number().int().positive().default(50),
+  /** OpenAI embeddings model (1536 dimensions = the `notebook_chunks.embedding` column size). */
+  OPENAI_EMBED_MODEL: z.string().default("text-embedding-3-small"),
 });
 
 export const config = Env.parse(process.env);

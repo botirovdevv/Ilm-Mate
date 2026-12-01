@@ -1,5 +1,5 @@
 import type { DuelRecord } from "@/lib/realtime/duel-records";
-import type { DuelMode } from "@/lib/types/domain";
+import type { DuelMode, Question } from "@/lib/types/domain";
 import type { ChatChallenge } from "@/lib/types/events";
 import { QUESTIONS_BY_SUBJECT } from "@/mocks/questions";
 import { rng, int, pick } from "./rng";
@@ -99,9 +99,11 @@ export const SEED_DAILY: DailyDuel[] = [
 ];
 
 // ---------- Notebooks ----------
-export interface Source { id: string; name: string; kind: "pdf" | "youtube" | "web" | "text" | "image"; pages: number; status: "ready" | "processing" | "error"; included: boolean; text?: string }
-export interface GeneratedQuiz { id: string; title: string; questionIds: string[]; createdAt: number }
-export interface Notebook { id: string; title: string; subjectId: string; color: string; visibility: "private" | "friends" | "public"; ownerId: string; sources: Source[]; quizzes: GeneratedQuiz[]; updatedAt: number; collaborators: string[] }
+/** `text` = extracted text (mock mode only); `error` = why extraction failed. Real mode adds "docx". */
+export interface Source { id: string; name: string; kind: "pdf" | "docx" | "youtube" | "web" | "text" | "image"; pages: number; status: "ready" | "processing" | "error"; included: boolean; text?: string; error?: string }
+/** Real mode carries the full `questions` (AI-made ones are not in the local bank) and `level`. */
+export interface GeneratedQuiz { id: string; title: string; questionIds: string[]; createdAt: number; questions?: Question[]; level?: "easy" | "medium" | "hard" | null; source?: "ai" | "bank" }
+export interface Notebook { id: string; title: string; subjectId: string; color: string; visibility: "private" | "friends" | "public"; ownerId: string; sources: Source[]; quizzes: GeneratedQuiz[]; updatedAt: number; collaborators: string[]; ownerName?: string }
 
 export const SEED_NOTEBOOKS: Notebook[] = [
   { id: "nb1", title: "Algebra — DTM 2027", subjectId: "math", color: "#79c04a", visibility: "private", ownerId: ME_ID, updatedAt: NOW - 3 * 3600_000, collaborators: ["u1"],

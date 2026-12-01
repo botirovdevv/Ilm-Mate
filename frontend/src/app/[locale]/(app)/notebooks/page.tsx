@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Link, useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
 import { Field, Input, Modal, SubjectDot, SubjectSelect, Tabs, subjectName } from "@/components/kit";
-import { createNotebook, ME_ID, useNotebooks, userById } from "@/lib/api";
+import { copyNotebook, createNotebook, ME_ID, useNotebooks, userById } from "@/lib/api";
 import { STATIC_CATALOG } from "@/lib/api/notebook";
 import { cn } from "@/lib/utils";
 
@@ -24,16 +24,30 @@ export default function NotebooksPage() {
   const mine = notebooks.filter((n) => n.ownerId === ME_ID || n.collaborators.includes(ME_ID));
   const publicOnes = notebooks.filter((n) => n.visibility === "public");
 
-  const create = () => {
-    const id = createNotebook(title.trim() || "Nomsiz notebook", subject);
-    setOpen(false);
-    setTitle("");
-    router.push(`/notebooks/${id}`);
+  const [busy, setBusy] = useState(false);
+  const create = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const id = await createNotebook(title.trim() || "Nomsiz notebook", subject);
+      setOpen(false);
+      setTitle("");
+      router.push(`/notebooks/${id}`);
+    } catch {
+      toast.error("Notebook yaratib bo‘lmadi");
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const copy = (t: string, subjectId: string) => {
-    createNotebook(`${t} (nusxa)`, subjectId);
-    toast.success("Nusxa olindi");
+  /** A real catalog notebook is copied with its sources; the static examples become an empty notebook. */
+  const copy = async (nb: { id?: string; title: string; subjectId: string }) => {
+    try {
+      await (nb.id ? copyNotebook({ id: nb.id, title: nb.title, subjectId: nb.subjectId }) : createNotebook(`${nb.title} (nusxa)`, nb.subjectId));
+      toast.success("Nusxa olindi");
+    } catch {
+      toast.error("Nusxa olib bo‘lmadi");
+    }
   };
 
   return (
@@ -80,12 +94,12 @@ export default function NotebooksPage() {
               href={`/notebooks/${n.id}`}
               title={n.title}
               subjectId={n.subjectId}
-              author={userById(n.ownerId)?.name ?? "Ilm-Mate"}
-              onCopy={() => copy(n.title, n.subjectId)}
+              author={n.ownerName ?? userById(n.ownerId)?.name ?? "Ilm-Mate"}
+              onCopy={() => copy(n)}
             />
           ))}
           {STATIC_CATALOG.map((c) => (
-            <CatalogRow key={c.id} title={c.title} subjectId={c.subjectId} author={c.author} uses={c.uses} onCopy={() => copy(c.title, c.subjectId)} />
+            <CatalogRow key={c.id} title={c.title} subjectId={c.subjectId} author={c.author} uses={c.uses} onCopy={() => copy({ title: c.title, subjectId: c.subjectId })} />
           ))}
         </ul>
       )}
@@ -95,7 +109,7 @@ export default function NotebooksPage() {
         onClose={() => setOpen(false)}
         title="Yangi notebook"
         footer={
-          <PressKey tone="primary" size="lg" block onClick={create}>
+          <PressKey tone="primary" size="lg" block onClick={create} disabled={busy}>
             Yaratish
           </PressKey>
         }

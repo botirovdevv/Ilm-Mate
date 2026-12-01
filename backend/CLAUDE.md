@@ -8,14 +8,15 @@ Spec: the team PRD (sections referenced as "PRD §x.y" in code comments). Fronte
 - Express 5 (REST under `/api`) + Socket.IO 4 (duels) on one HTTP server — `src/index.ts`
 - PostgreSQL + Drizzle ORM (`src/db/schema.ts`), migrations via `drizzle-kit push`
 - Glicko-2 ratings (`glicko2` package) — `src/rating/glicko.ts`
-- AI via OpenAI Chat Completions (`src/ai/openai.ts`); without `OPENAI_API_KEY` every AI call returns a deterministic fallback
+- AI via OpenAI Chat Completions + Embeddings (`src/ai/openai.ts`); without `OPENAI_API_KEY` every AI call returns a deterministic fallback
+- AI Notebook: uploads on local disk (`UPLOAD_DIR`, multer), text via `pdfjs-dist` (legacy build, Node 20 OK) / `mammoth` (DOCX), chunks + embeddings in Postgres with **pgvector**
 - Package manager: **pnpm**
 
 ## Commands
 ```bash
 cp .env.example .env        # then set DATABASE_URL / JWT_SECRET
 pnpm install
-pnpm db:push                # create/alter tables from src/db/schema.ts
+pnpm db:push                # CREATE EXTENSION vector (src/db/extensions.ts), then create/alter tables from src/db/schema.ts
 pnpm db:seed                # questions + demo users + bots (idempotent)
 pnpm dev                    # http://localhost:4000  (REST: /api, Socket.IO on the same port)
 pnpm typecheck
@@ -26,9 +27,11 @@ pnpm smoke:daily            # e2e: daily (async) duels over REST; start the serv
 pnpm smoke:messages         # e2e: friends, DMs (live + pagination + unread), duel invite via message, notifications, block
 pnpm smoke:leagues          # e2e: daily-duel notifications + remind, weekly XP, daily cap, weekly leaderboard, simulated week rollover
                             #   (start the server with LEAGUE_SWEEP_MS=2000 and pass the same env to test the server's job; otherwise the script runs it)
+pnpm smoke:notebooks        # e2e: notebook CRUD, PDF/TXT/DOCX/text uploads, type/size/quota limits, ask with citations, quiz, catalog/copy, delete
 ```
 All smoke scripts take `BASE_URL=http://localhost:<port>`.
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
+**pgvector is required** (`notebook_chunks.embedding`): macOS `brew install pgvector` (Homebrew Postgres 16 picks it up), Debian/Ubuntu `apt install postgresql-<ver>-pgvector`; the production Docker `postgres:16-alpine` does NOT (see HANDOFF "Deployment"). `pnpm db:push` enables it (needs a role allowed to `CREATE EXTENSION`).
 
 ## Layout
 ```
@@ -64,13 +67,20 @@ src/
   routes/leagues.ts     /api/leagues REST (mounted from api.ts)
   login/                accounts.ts (identities → users, default ratings, publicUser), telegram.ts (hash check),
                         google.ts (ID token via JWKS), otp.ts (codes + limits), sms.ts (console / Eskiz stub)
-  ai/openai.ts          explainAnswer(), generateQuiz()
+  ai/openai.ts          explainAnswer(), generateQuiz(), embedTexts(), answerFromPassages(), imageToText()
+  notebooks/
+    extract.ts          file type check (extension + magic bytes), text extraction (PDF/DOCX/TXT, images via AI), chunking
+    notebooks.ts        access rules, DTOs, quota (reserveSource), ingest (extract → chunk → embed), retrieval
+                        (pgvector / keyword), ask() with citations + offline fallback, makeQuiz(), copyNotebook()
+  routes/notebooks.ts   /api/notebooks REST (mounted from api.ts), multer upload
+  db/extensions.ts      CREATE EXTENSION vector (run by `pnpm db:push`)
 scripts/smoke-duel.ts   end-to-end duel test
 scripts/test-auth.ts    auth tests
 scripts/smoke-social.ts friend link duel + rematch (human and bot) + error cases  (pnpm smoke:social)
 scripts/smoke-daily.ts  daily duels: full play, per-question timeout, late answer, expiry job, forfeit/decline/resign, random seek, bot (pnpm smoke:daily)
 scripts/smoke-messages.ts social layer between two users (pnpm smoke:messages)
 scripts/smoke-leagues.ts  daily-duel notifications/remind, weekly XP + cap, weekly leaderboard, week rollover (pnpm smoke:leagues)
+scripts/smoke-notebooks.ts AI Notebook end to end (pnpm smoke:notebooks); scripts/make-pdf.ts = tiny PDF writer for tests
 ```
 
 ## Rules that must not be broken
@@ -140,6 +150,21 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /daily/:id/remind | ✓ | nudge the opponent (`daily_turn` notification) when I'm done and they aren't → DailyDuelInfo. Once per `DAILY_REMIND_HOURS` (6) per duel: 429 `too_soon` + `retryAt`; 409 `not_waiting` / `bot`. `DailyDuelInfo.remindAt` = when it's available |
 | GET | /leagues/me | ✓ | LeagueStanding: week key/start/end, tier, my group table with `zone` per row, promote/demote counts, my rank/XP, `todayXp`/`dailyCap`, `lastResult` |
 | GET | /leagues/history?limit= | ✓ | LeagueHistoryItem[] (finished weeks, newest first: tier, rank, group size, XP, result, new tier) |
+| GET | /notebooks?scope=mine\|public&limit= | ✓ | NotebookInfo[] — mine (newest change first) or other people's public ones (catalog) |
+| GET | /notebooks/usage | ✓ | NotebookUsage `{ usedBytes, quotaBytes, maxFileBytes, maxSources }` |
+| POST | /notebooks | ✓ | `{ title, subjectId, visibility? }` → 201 NotebookInfo |
+| GET | /notebooks/:id | ✓ | NotebookInfo (owner; public; friends-only for friends — else 404) |
+| PATCH | /notebooks/:id | ✓ | owner: `{ title?, subjectId?, visibility? }` (403 for others) |
+| DELETE | /notebooks/:id | ✓ | owner; cascades sources/chunks/quizzes and deletes the files |
+| POST | /notebooks/:id/copy | ✓ | copy a readable notebook → 201 private NotebookInfo (ready sources + chunks, no files/quizzes; text counts to my quota) |
+| POST | /notebooks/:id/sources | ✓ | owner, multipart `file` (+ `name?`): PDF / DOCX / TXT·MD / PNG·JPG·WEBP → 201 NotebookSourceInfo (`ready`, or `error` + Uzbek `error`). 413 `file_too_large` (+`maxBytes`) / `quota_exceeded` (+`usedBytes`,`quotaBytes`), 415 `unsupported_type`, 409 `too_many_sources`, 400 `no_file` |
+| POST | /notebooks/:id/sources/text | ✓ | owner, `{ name?, text (20+ chars) }` → 201 NotebookSourceInfo |
+| PATCH | /notebooks/:id/sources/:sid | ✓ | owner, `{ included?, name? }` |
+| DELETE | /notebooks/:id/sources/:sid | ✓ | owner; deletes chunks + file |
+| GET | /notebooks/:id/sources/:sid/file | ✓ | original upload (readers), 404 `no_file` for text/copies |
+| POST | /notebooks/:id/ask | ✓ | readers, `{ question, kind?: plain\|simple\|example\|steps\|formulas, tutor? }` → NotebookAnswer `{ parts[{text, cite?}], citations[{n, sourceId, sourceName, chunkId, page, excerpt, score}], source: ai\|fallback, retrieval: vector\|keyword\|none }` |
+| POST | /notebooks/:id/quiz | ✓ | owner, `{ count 3–20, level? }` → 201 NotebookQuizInfo (`source` ai\|bank + full `questions`, like /ai/quiz), stored on the notebook; 409 `no_sources` |
+| DELETE | /notebooks/:id/quizzes/:qid | ✓ | owner |
 
 DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
 
@@ -149,6 +174,13 @@ Notifications: `daily_turn` to the opponent when a duel is created against them,
 
 ### Weekly XP leagues (PRD §8.3)
 Week = Monday 00:00 → Monday 00:00 **Asia/Tashkent** (UTC+5, ISO week key `2026-W49`, `leagues/week.ts`). `awardXp()` caps XP at `XP_DAILY_CAP` (1000) per Tashkent day, adds it to `users.xp` and to `league_members` (week, user → group, tier, xp, day/dayXp). The first XP of the week places the player in an open `league_groups` row of their tier (`size < LEAGUE_GROUP_SIZE` (30), claimed with `UPDATE … FOR UPDATE SKIP LOCKED`) or opens a new one. Tiers (`users.league_tier`): Bronza, Kumush, Oltin, Safir, Yoqut, Zumrad, Ametist, Marvarid, Obsidian, Olmos. Week end (`closeDueGroups()`, every `LEAGUE_SWEEP_MS` + on start): each group with `ends_at` passed is claimed (`closed_at`), ranked by XP (ties: who got there first), top `ceil(n·7/30)` promoted, bottom `floor(n·5/30)` demoted (7/5 in a full group; none up from Olmos / down from Bronza), `final_rank`/`result` stored, `users.league_tier` updated, `league` notification. Players with no XP in a week aren't in a group and keep their tier. Duel XP: 10 + 10 for a win (live and daily; bots none).
+
+### AI Notebook (PRD §6.7)
+Tables: `notebooks` (owner, title, subject, color, visibility private/friends/public), `notebook_sources` (kind pdf/docx/text/image, `file_path` relative to `UPLOAD_DIR`, `size_bytes` = quota usage, status processing/ready/error, `included`), `notebook_chunks` (~1200-char passages ending on sentence boundaries with ~200 chars overlap, PDF `page`, `embedding vector(1536)` + HNSW cosine index), `notebook_quizzes` (full `Question[]` jsonb).
+- **Upload** is synchronous: multer writes to `UPLOAD_DIR/<userId>/<uuid>.<ext>` (limit `UPLOAD_MAX_MB`), the type is checked by extension **and** magic bytes, then `reserveSource()` checks `NOTEBOOK_MAX_SOURCES` and the per-user quota `UPLOAD_QUOTA_MB` under a `FOR UPDATE` lock on the user row, then `ingest()` extracts (max 300k chars), chunks, embeds (when `OPENAI_API_KEY`; embedding failures just leave nulls) and marks the source ready. Extraction failures keep the row with `status=error` + an Uzbek message, delete the file and free the quota. Images need AI (vision OCR) — offline they end up `error`. Sources left `processing` by a restart are marked `error` on boot.
+- **Ask**: retrieval = pgvector cosine top-4 over included ready sources when AI is on and chunks have embeddings, else keyword search (SQL `LIKE` prefilter on apostrophe-stripped text + stem scoring in JS). With AI the model answers only from the numbered passages as JSON parts with `cite`; otherwise (or on any AI error) a deterministic answer: intro per `kind` + the best sentence(s) of the top 3 passages (tutor: a quote + a guiding question); no hit → "Yuklangan materiallarda bu haqida ma’lumot yo‘q."
+- **Quiz**: with AI, `generateQuiz()` over ~12k chars sampled evenly from the chunks → `Question`s (`nbq-…` ids, options a–d); without AI (or if it returns nothing) random approved bank questions of the subject, preferring `level`.
+- Not done: link sources (YouTube / web pages), collaborators, a background queue for large files (uploads are processed inside the request), re-embedding sources uploaded while AI was off.
 
 ## Socket.IO events
 See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`, `rematch.request|accept|decline {duelId}`, `challenge.wait|accept {code}`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`, `rematch.offered`, `rematch.declined`, `challenge.error`.

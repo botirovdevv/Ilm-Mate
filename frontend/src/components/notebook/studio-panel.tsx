@@ -11,10 +11,9 @@ import { PressKey } from "@/components/game/press-key";
 import { MathText } from "@/components/game/math-text";
 import { QuizRunner, QuizSummary, type QuizAnswer } from "@/components/game/quiz-runner";
 import { addMistakes, generateQuiz, questionById, timeAgo } from "@/lib/api";
-import { makeFormulas, makeGlossary, makeSummary, notebookQuestions } from "@/lib/api/notebook";
+import { makeFormulas, makeGlossary, makeSummary, notebookQuestions, quizQuestions } from "@/lib/api/notebook";
 import { subjectById } from "@/mocks/db/content";
 import type { GeneratedQuiz, Notebook } from "@/mocks/db/world";
-import type { Question } from "@/lib/types/domain";
 import { Flashcards } from "./flashcards";
 import { DuelShareModal } from "./duel-share-modal";
 import { cn } from "@/lib/utils";
@@ -63,10 +62,15 @@ export function StudioPanel({ nb }: { nb: Notebook }) {
   const generate = async () => {
     if (!ready) return toast.error("Avval manba yuklang");
     setGen({ startedAt: Date.now(), step: 0 });
-    const id = await generateQuiz(nb.id, Number(count));
-    setLevels((l) => ({ ...l, [id]: level }));
-    setGen(null);
-    toast.success(`${count} ta savol tayyor`);
+    try {
+      const id = await generateQuiz(nb.id, Number(count), level);
+      setLevels((l) => ({ ...l, [id]: level }));
+      toast.success(`${count} ta savol tayyor`);
+    } catch {
+      toast.error("Test yaratib bo‘lmadi — qayta urinib ko‘ring");
+    } finally {
+      setGen(null);
+    }
   };
 
   const runTool = (kind: ToolKind) => {
@@ -219,7 +223,7 @@ function QuizActions({
       {quiz && (
         <div className="space-y-2">
           <p className="tabular pb-1 text-center text-[13px] font-semibold text-fg-muted">
-            {quiz.questionIds.length} savol{level ? ` · ${LEVELS.find((l) => l.value === level)?.label}` : ""} · {timeAgo(quiz.createdAt)}
+            {quiz.questionIds.length} savol{(level ?? quiz.level) ? ` · ${LEVELS.find((l) => l.value === (level ?? quiz.level))?.label}` : ""} · {timeAgo(quiz.createdAt)}
           </p>
           <PressKey tone="primary" size="xl" block onClick={onRun}>
             <Play className="!size-5" /> Ishlash
@@ -239,11 +243,12 @@ function QuizActions({
 function QuizRunModal({ quiz, onClose }: { quiz: GeneratedQuiz | null; onClose: () => void }) {
   const [answers, setAnswers] = useState<QuizAnswer[] | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const questions = useMemo(() => (quiz ? (quiz.questionIds.map((id) => questionById(id)).filter(Boolean) as Question[]) : []), [quiz]);
+  const questions = useMemo(() => (quiz ? quizQuestions(quiz) : []), [quiz]);
 
   const finish = (a: QuizAnswer[]) => {
     setAnswers(a);
-    const wrong = a.filter((x) => !x.correct).map((x) => x.question.id);
+    // Only bank questions can go to the mistakes notebook (AI-made ones exist only on this quiz).
+    const wrong = a.filter((x) => !x.correct && questionById(x.question.id)).map((x) => x.question.id);
     if (wrong.length) {
       addMistakes(wrong, "test");
       toast(`${wrong.length} ta xato «Xatolar daftari»ga qo‘shildi`);
@@ -273,7 +278,7 @@ function QuizRunModal({ quiz, onClose }: { quiz: GeneratedQuiz | null; onClose: 
             }
           />
         ) : (
-          questions.length > 0 && <QuizRunner key={`${quiz?.id}-${attempt}`} questions={questions} onFinish={finish} header="AI yaratgan test" />
+          questions.length > 0 && <QuizRunner key={`${quiz?.id}-${attempt}`} questions={questions} onFinish={finish} header={quiz?.source === "bank" ? "Platforma savollari" : "AI yaratgan test"} />
         )}
       </div>
     </Modal>

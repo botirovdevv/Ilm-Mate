@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { Bookmark, BookmarkCheck, FileText, GraduationCap, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Toggle } from "@/components/kit";
-import { groundedAnswer, type AnswerPart, type PromptKind } from "@/lib/api/notebook";
+import { askNotebook } from "@/lib/api";
+import type { AnswerPart, PromptKind } from "@/lib/api/notebook";
 import type { Notebook } from "@/mocks/db/world";
 import { cn } from "@/lib/utils";
 
@@ -68,13 +69,14 @@ export function ChatPanel({
     setMsgs((m) => [...m, { id: uid(), role: "user", text: kind === "plain" ? q : q ? `${label}: ${q}` : label }]);
     setInput("");
     setThinking(true);
-    setTimeout(() => {
-      const parts = groundedAnswer(nb, query, kind, tutor);
-      const id = uid();
-      setMsgs((m) => [...m, { id, role: "assistant", parts, total: partsLength(parts) }]);
-      setThinking(false);
-      setStreaming({ id, shown: 0 });
-    }, 650);
+    askNotebook(nb, query, kind, tutor)
+      .catch((): AnswerPart[] => [{ text: "Javob olishda xatolik yuz berdi. Qayta urinib ko‘ring." }])
+      .then((parts) => {
+        const id = uid();
+        setMsgs((m) => [...m, { id, role: "assistant", parts, total: partsLength(parts) }]);
+        setThinking(false);
+        setStreaming({ id, shown: 0 });
+      });
   };
 
   const included = nb.sources.filter((s) => s.included && s.status === "ready").length;

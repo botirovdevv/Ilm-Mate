@@ -8,14 +8,15 @@
     "start": "node dist/index.js",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "db:push": "drizzle-kit push",
+    "db:push": "tsx src/db/extensions.ts && drizzle-kit push",
     "db:seed": "tsx src/db/seed.ts",
     "smoke": "tsx scripts/smoke-duel.ts",
     "test:auth": "tsx scripts/test-auth.ts",
     "smoke:social": "tsx scripts/smoke-social.ts",
     "smoke:daily": "tsx scripts/smoke-daily.ts",
     "smoke:messages": "tsx scripts/smoke-messages.ts",
-    "smoke:leagues": "tsx scripts/smoke-leagues.ts"
+    "smoke:leagues": "tsx scripts/smoke-leagues.ts",
+    "smoke:notebooks": "tsx scripts/smoke-notebooks.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",
@@ -25,6 +26,9 @@
     "glicko2": "^1.2.4",
     "jose": "^6.2.19",
     "jsonwebtoken": "^9.0.3",
+    "mammoth": "^1.13.0",
+    "multer": "^2.5.0",
+    "pdfjs-dist": "4.10.38",
     "pg": "^8.23.1",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
@@ -33,6 +37,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.3.0",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",

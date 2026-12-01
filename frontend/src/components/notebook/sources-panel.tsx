@@ -6,46 +6,35 @@ import { AlertCircle, Check, FileText, Globe, Image as ImageIcon, Link2, Loader2
 import { toast } from "sonner";
 import { Field, Input, Modal } from "@/components/kit";
 import { PressKey } from "@/components/game/press-key";
-import { addSource, patchSource, removeSource } from "@/lib/api";
-import { extractPdfText, MAX_SOURCE_CHARS } from "@/lib/api/notebook";
+import { addSource, addTextSource, LINK_SOURCES, patchSource, removeSource, SOURCE_ACCEPT, SOURCE_ACCEPT_TEXT, uploadSource, useNotebookUsage } from "@/lib/api";
 import type { Notebook, Source } from "@/mocks/db/world";
 import { cn } from "@/lib/utils";
 
-const LIMIT = 50;
-const KIND_ICON: Record<Source["kind"], typeof FileText> = { pdf: FileText, youtube: CirclePlay, web: Globe, text: Type, image: ImageIcon };
+const KIND_ICON: Record<Source["kind"], typeof FileText> = { pdf: FileText, docx: FileText, youtube: CirclePlay, web: Globe, text: Type, image: ImageIcon };
 
 export function SourcesPanel({ nb, highlight, onHighlight }: { nb: Notebook; highlight: string | null; onHighlight: (sid: string | null) => void }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [textOpen, setTextOpen] = useState(false);
+  const usage = useNotebookUsage();
+  const LIMIT = usage?.maxSources ?? 50;
   const full = nb.sources.length >= LIMIT;
 
   const onDrop = useCallback(
     (files: File[]) => {
+      let count = nb.sources.length;
       for (const file of files) {
-        if (nb.sources.length >= LIMIT) {
-          toast.error("Bepul tarifda 50 ta manba limiti");
+        if (count >= LIMIT) {
+          toast.error(`Bitta notebookda ${LIMIT} tagacha manba`);
           break;
         }
-        const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
-        const sid = addSource(nb.id, { name: file.name, kind: isPdf ? "pdf" : "text", pages: 0, status: "processing", included: true });
-        (async () => {
-          try {
-            if (isPdf) {
-              const { pages, text } = await extractPdfText(file);
-              if (!text.trim()) throw new Error("PDF’da matn qatlami topilmadi (skaner qilingan bo‘lishi mumkin).");
-              patchSource(nb.id, sid, { status: "ready", pages, text });
-              toast.success(`${file.name} tayyor`, { description: `${pages} sahifa o‘qildi` });
-            } else {
-              const text = (await file.text()).slice(0, MAX_SOURCE_CHARS);
-              if (!text.trim()) throw new Error("Fayl bo‘sh.");
-              patchSource(nb.id, sid, { status: "ready", pages: Math.max(1, Math.ceil(text.length / 3000)), text });
-            }
-          } catch (e) {
-            const message = e instanceof Error ? e.message : "Faylni o‘qib bo‘lmadi";
-            patchSource(nb.id, sid, { status: "error", text: message });
-            toast.error(`${file.name}: xatolik`, { description: message });
-          }
-        })();
+        count++;
+        uploadSource(nb.id, file).then(
+          (src) => {
+            if (src.status === "ready") toast.success(`${file.name} tayyor`, { description: src.pages > 0 ? `${src.pages} sahifa o‘qildi` : undefined });
+            else toast.error(`${file.name}: xatolik`, { description: src.error ?? "Faylni o‘qib bo‘lmadi" });
+          },
+          (e: unknown) => toast.error(`${file.name}: yuklanmadi`, { description: e instanceof Error ? e.message : undefined }),
+        );
       }
     },
     [nb.id, nb.sources.length],
@@ -53,24 +42,26 @@ export function SourcesPanel({ nb, highlight, onHighlight }: { nb: Notebook; hig
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
-    accept: { "application/pdf": [".pdf"], "text/plain": [".txt"] },
-    maxSize: 50 * 1024 * 1024,
+    accept: SOURCE_ACCEPT,
+    maxSize: usage?.maxFileBytes ?? 50 * 1024 * 1024,
     noClick: true,
     noKeyboard: true,
     disabled: full,
-    onDropRejected: () => toast.error("Faqat PDF yoki .txt fayl (50 MB gacha)"),
+    onDropRejected: () => toast.error(`${SOURCE_ACCEPT_TEXT} (${Math.round((usage?.maxFileBytes ?? 50 * 1024 * 1024) / 1024 / 1024)} MB gacha)`),
   });
 
   return (
     <div {...getRootProps()} className={cn("relative flex h-full min-h-0 flex-col", isDragActive && "ring-2 ring-inset ring-brand")}>
       <input {...getInputProps()} />
-      <div className="grid grid-cols-[1fr_auto_auto] gap-2 p-3">
+      <div className={cn("grid gap-2 p-3", LINK_SOURCES ? "grid-cols-[1fr_auto_auto]" : "grid-cols-[1fr_auto]")}>
         <PressKey tone="plain" size="lg" onClick={open} disabled={full}>
           <Upload /> Fayl
         </PressKey>
-        <PressKey tone="plain" size="lg" onClick={() => setLinkOpen(true)} disabled={full} aria-label="Havola" className="px-4">
-          <Link2 />
-        </PressKey>
+        {LINK_SOURCES && (
+          <PressKey tone="plain" size="lg" onClick={() => setLinkOpen(true)} disabled={full} aria-label="Havola" className="px-4">
+            <Link2 />
+          </PressKey>
+        )}
         <PressKey tone="plain" size="lg" onClick={() => setTextOpen(true)} disabled={full} aria-label="Matn" className="px-4">
           <Plus />
         </PressKey>
@@ -83,8 +74,11 @@ export function SourcesPanel({ nb, highlight, onHighlight }: { nb: Notebook; hig
         ))}
       </ul>
 
-      <p className="tabular px-4 py-2 text-right text-[12px] text-fg-faint">
-        {nb.sources.length} / {LIMIT}
+      <p className="tabular flex justify-between gap-2 px-4 py-2 text-[12px] text-fg-faint">
+        <span>{usage ? `${mb(usage.usedBytes)} / ${mb(usage.quotaBytes)} MB` : ""}</span>
+        <span>
+          {nb.sources.length} / {LIMIT}
+        </span>
       </p>
 
       <LinkModal open={linkOpen} onClose={() => setLinkOpen(false)} nbId={nb.id} />
@@ -92,6 +86,8 @@ export function SourcesPanel({ nb, highlight, onHighlight }: { nb: Notebook; hig
     </div>
   );
 }
+
+const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0);
 
 function SourceRow({ nbId, s, index, active, onClear }: { nbId: string; s: Source; index: number; active: boolean; onClear: () => void }) {
   const Icon = KIND_ICON[s.kind];
@@ -133,8 +129,8 @@ function SourceRow({ nbId, s, index, active, onClear }: { nbId: string; s: Sourc
             </>
           )}
           {s.status === "error" && (
-            <span className="inline-flex items-center gap-1 text-bad" title={s.text}>
-              <AlertCircle className="size-3" /> <span className="line-clamp-1">{s.text ?? "Xatolik"}</span>
+            <span className="inline-flex items-center gap-1 text-bad" title={s.error ?? s.text}>
+              <AlertCircle className="size-3" /> <span className="line-clamp-1">{s.error ?? s.text ?? "Xatolik"}</span>
             </span>
           )}
         </p>
@@ -207,19 +203,20 @@ function LinkModal({ open, onClose, nbId }: { open: boolean; onClose: () => void
 function TextModal({ open, onClose, nbId }: { open: boolean; onClose: () => void; nbId: string }) {
   const [name, setName] = useState("");
   const [text, setText] = useState("");
-  const submit = () => {
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
     if (text.trim().length < 20) return toast.error("Kamida 20 ta belgi kiriting");
-    addSource(nbId, {
-      name: name.trim() || `Matn: ${text.trim().slice(0, 32)}…`,
-      kind: "text",
-      pages: Math.max(1, Math.ceil(text.length / 3000)),
-      status: "ready",
-      included: true,
-      text: text.slice(0, MAX_SOURCE_CHARS),
-    });
-    setName("");
-    setText("");
-    onClose();
+    setBusy(true);
+    try {
+      await addTextSource(nbId, name.trim(), text);
+      setName("");
+      setText("");
+      onClose();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Matnni qo‘shib bo‘lmadi");
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <Modal
@@ -232,7 +229,9 @@ function TextModal({ open, onClose, nbId }: { open: boolean; onClose: () => void
           <PressKey tone="ghost" onClick={onClose}>
             Bekor qilish
           </PressKey>
-          <PressKey onClick={submit}>Qo‘shish</PressKey>
+          <PressKey onClick={submit} disabled={busy}>
+            Qo‘shish
+          </PressKey>
         </>
       }
     >

@@ -3,7 +3,7 @@
 import { use, useCallback, useState } from "react";
 import { ArrowLeft, BookOpen, Bookmark, FileText, Loader2, MessageSquare, MoreHorizontal, Sparkles, Trash2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
-import { Link } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { EmptyState, Modal } from "@/components/kit";
 import { PressKey, pressKey } from "@/components/game/press-key";
 import { PlayerAvatar } from "@/components/game/player-avatar";
@@ -11,8 +11,7 @@ import { SourcesPanel } from "@/components/notebook/sources-panel";
 import { ChatPanel, type SavedNote } from "@/components/notebook/chat-panel";
 import { StudioPanel } from "@/components/notebook/studio-panel";
 import { VISIBILITY } from "@/components/notebook/visibility";
-import { updateNotebook, useMe, useNotebook, userById } from "@/lib/api";
-import { useDbHydrated } from "@/lib/api/notebook";
+import { deleteNotebook, ME_ID, updateNotebook, useMe, useNotebook, useNotebookLoaded, userById } from "@/lib/api";
 import type { Notebook } from "@/mocks/db/world";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +26,7 @@ const PANELS: { value: PanelKey; label: string; icon: typeof FileText }[] = [
 export default function NotebookPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const nb = useNotebook(id);
-  const hydrated = useDbHydrated();
+  const hydrated = useNotebookLoaded(id);
   const [panel, setPanel] = useState<PanelKey>("chat");
   const [highlight, setHighlight] = useState<string | null>(null);
   const [notes, setNotes] = useState<SavedNote[]>([]);
@@ -178,6 +177,18 @@ function Header({ nb, onMore }: { nb: Notebook; onMore: () => void }) {
 
 function MoreModal({ nb, open, onClose, notesCount, onNotes }: { nb: Notebook; open: boolean; onClose: () => void; notesCount: number; onNotes: () => void }) {
   const me = useMe();
+  const router = useRouter();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const mine = nb.ownerId === ME_ID;
+  const remove = async () => {
+    try {
+      await deleteNotebook(nb.id);
+      toast.success("Notebook o‘chirildi");
+      router.push("/notebooks");
+    } catch {
+      toast.error("O‘chirib bo‘lmadi");
+    }
+  };
   const people = [me, ...nb.collaborators.map((c) => userById(c)).filter((u) => u && u.id !== me.id)];
 
   return (
@@ -229,6 +240,22 @@ function MoreModal({ nb, open, onClose, notesCount, onNotes }: { nb: Notebook; o
           <Bookmark /> Eslatmalar
           {notesCount > 0 && <span className="tabular text-fg-muted">{notesCount}</span>}
         </PressKey>
+
+        {mine &&
+          (confirmDelete ? (
+            <div className="flex gap-2">
+              <PressKey tone="ghost" size="lg" block onClick={() => setConfirmDelete(false)}>
+                Bekor qilish
+              </PressKey>
+              <PressKey tone="plain" size="lg" block onClick={remove} className="text-bad">
+                <Trash2 /> Ha, o‘chirish
+              </PressKey>
+            </div>
+          ) : (
+            <PressKey tone="ghost" size="lg" block onClick={() => setConfirmDelete(true)} className="text-bad">
+              <Trash2 /> Notebookni o‘chirish
+            </PressKey>
+          ))}
       </div>
     </Modal>
   );

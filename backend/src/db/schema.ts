@@ -11,8 +11,10 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  vector,
 } from "drizzle-orm/pg-core";
 import type { ChatChallenge, IntegrityReason, NotificationKind } from "../contract/events.js";
+import type { Question } from "../contract/domain.js";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -343,4 +345,84 @@ export const leagueMembers = pgTable(
     result: text("result", { enum: ["promoted", "demoted", "stayed"] }),
   },
   (t) => [primaryKey({ columns: [t.week, t.userId] }), index("league_members_group_idx").on(t.groupId, t.xp), index("league_members_user_idx").on(t.userId, t.week)],
+);
+
+// ---------- AI Notebook (PRD §6.7): notebooks, uploaded sources, text chunks + pgvector embeddings, generated quizzes ----------
+
+/** Embedding size of OPENAI_EMBED_MODEL (text-embedding-3-small). Changing it needs a new column / re-embedding. */
+export const EMBED_DIM = 1536;
+
+export const notebooks = pgTable(
+  "notebooks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    subjectId: text("subject_id").notNull(),
+    color: text("color").notNull(),
+    visibility: text("visibility", { enum: ["private", "friends", "public"] }).notNull().default("private"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notebooks_owner_idx").on(t.ownerId, t.updatedAt), index("notebooks_visibility_idx").on(t.visibility, t.updatedAt)],
+);
+
+/**
+ * One uploaded file or pasted text. `filePath` is relative to UPLOAD_DIR (null for pasted text, copies and
+ * failed uploads). `sizeBytes` counts towards the owner's quota (file size, or UTF-8 bytes of pasted / copied text).
+ */
+export const notebookSources = pgTable(
+  "notebook_sources",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    notebookId: uuid("notebook_id").notNull().references(() => notebooks.id, { onDelete: "cascade" }),
+    ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind", { enum: ["pdf", "docx", "text", "image"] }).notNull(),
+    mime: text("mime").notNull(),
+    sizeBytes: integer("size_bytes").notNull().default(0),
+    filePath: text("file_path"),
+    pages: integer("pages").notNull().default(0),
+    chars: integer("chars").notNull().default(0),
+    chunks: integer("chunks").notNull().default(0),
+    status: text("status", { enum: ["processing", "ready", "error"] }).notNull().default("processing"),
+    error: text("error"),
+    included: boolean("included").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notebook_sources_nb_idx").on(t.notebookId, t.createdAt), index("notebook_sources_owner_idx").on(t.ownerId)],
+);
+
+/** ~1200-char overlapping passages of a source. `embedding` is null when AI is off (keyword search is used then). */
+export const notebookChunks = pgTable(
+  "notebook_chunks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceId: uuid("source_id").notNull().references(() => notebookSources.id, { onDelete: "cascade" }),
+    notebookId: uuid("notebook_id").notNull().references(() => notebooks.id, { onDelete: "cascade" }),
+    idx: integer("idx").notNull(),
+    page: integer("page"),
+    text: text("text").notNull(),
+    embedding: vector("embedding", { dimensions: EMBED_DIM }),
+  },
+  (t) => [
+    index("notebook_chunks_source_idx").on(t.sourceId, t.idx),
+    index("notebook_chunks_nb_idx").on(t.notebookId),
+    index("notebook_chunks_embedding_idx").using("hnsw", t.embedding.op("vector_cosine_ops")),
+  ],
+);
+
+/** A test generated from a notebook: full questions (AI-made from the sources, or bank questions offline). */
+export const notebookQuizzes = pgTable(
+  "notebook_quizzes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    notebookId: uuid("notebook_id").notNull().references(() => notebooks.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    source: text("source", { enum: ["ai", "bank"] }).notNull(),
+    level: text("level", { enum: ["easy", "medium", "hard"] }),
+    questions: jsonb("questions").$type<Question[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("notebook_quizzes_nb_idx").on(t.notebookId, t.createdAt)],
 );

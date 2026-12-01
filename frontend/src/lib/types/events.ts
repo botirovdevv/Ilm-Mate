@@ -1,7 +1,7 @@
 // Real-time contract — PRD §9.3. Channel `duel:<id>`.
 // This file is the single source of truth agreed with the backend.
 
-import type { DuelMode, PlayerSummary, PublicQuestion } from "./domain";
+import type { DifficultyLabel, DuelMode, PlayerSummary, PublicQuestion, Question } from "./domain";
 
 export interface QueueJoinPayload {
   subjectId: string;
@@ -325,6 +325,114 @@ export interface LeagueHistoryItem {
   newTierName: string;
   /** Epoch ms when the week ended. */
   endedAt: number;
+}
+
+// ---------- AI Notebook (PRD §6.7) — REST /notebooks ----------
+
+export type NotebookVisibility = "private" | "friends" | "public";
+export type NotebookSourceKind = "pdf" | "docx" | "text" | "image";
+export type NotebookSourceStatus = "processing" | "ready" | "error";
+
+export interface NotebookSourceInfo {
+  id: string;
+  name: string;
+  kind: NotebookSourceKind;
+  mime: string;
+  sizeBytes: number;
+  pages: number;
+  /** Extracted characters. */
+  chars: number;
+  chunks: number;
+  status: NotebookSourceStatus;
+  /** Why extraction failed (Uzbek, shown to the user) when status = "error". */
+  error: string | null;
+  /** Used by chat / quiz ("Hisobga olish" checkbox). */
+  included: boolean;
+  createdAt: number;
+}
+
+export interface NotebookQuizInfo {
+  id: string;
+  title: string;
+  /** "ai" = generated from the notebook's sources; "bank" = platform questions of the subject (no AI key / AI failed). */
+  source: "ai" | "bank";
+  level: DifficultyLabel | null;
+  questions: Question[];
+  createdAt: number;
+}
+
+export interface NotebookOwner {
+  id: string;
+  username: string;
+  name: string;
+  avatarColor: string;
+}
+
+export interface NotebookInfo {
+  id: string;
+  title: string;
+  subjectId: string;
+  color: string;
+  visibility: NotebookVisibility;
+  owner: NotebookOwner;
+  isMine: boolean;
+  /** Oldest first (the 1-based position is the citation number shown in the UI). */
+  sources: NotebookSourceInfo[];
+  /** Newest first. */
+  quizzes: NotebookQuizInfo[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** GET /notebooks/usage */
+export interface NotebookUsage {
+  usedBytes: number;
+  quotaBytes: number;
+  maxFileBytes: number;
+  maxSources: number;
+}
+
+export type NotebookAskKind = "plain" | "simple" | "example" | "steps" | "formulas";
+
+/** POST /notebooks/:id/ask */
+export interface NotebookAskPayload {
+  question: string;
+  kind?: NotebookAskKind;
+  /** "Ustoz" mode: guide with a question instead of giving the answer. */
+  tutor?: boolean;
+}
+
+/** A retrieved passage the answer is grounded in. */
+export interface NotebookCitation {
+  /** Citation number used by `NotebookAnswerPart.cite` (1-based, per answer). */
+  n: number;
+  sourceId: string;
+  sourceName: string;
+  chunkId: string;
+  page: number | null;
+  excerpt: string;
+  score: number;
+}
+
+export interface NotebookAnswerPart {
+  text: string;
+  /** `NotebookCitation.n` this part is grounded in. */
+  cite?: number;
+}
+
+export interface NotebookAnswer {
+  parts: NotebookAnswerPart[];
+  citations: NotebookCitation[];
+  /** "ai" = OpenAI answer; "fallback" = deterministic answer listing the best passages. */
+  source: "ai" | "fallback";
+  /** How passages were found: embeddings (pgvector) or keyword match. */
+  retrieval: "vector" | "keyword" | "none";
+}
+
+/** POST /notebooks/:id/quiz → NotebookQuizInfo (same `source` / `questions` as POST /ai/quiz, stored on the notebook). */
+export interface NotebookQuizPayload {
+  count: number;
+  level?: DifficultyLabel;
 }
 
 export interface ServerToClientEvents {
