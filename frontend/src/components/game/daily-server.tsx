@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Clock, Plus, Shuffle, UserRound } from "lucide-react";
+import { BellRing, Clock, Plus, Shuffle, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "@/i18n/navigation";
 import { PressKey, pressKey } from "@/components/game/press-key";
@@ -20,7 +20,7 @@ import { EmptyLine, TitleRow } from "@/components/social/ui";
 import { ApiError } from "@/lib/backend";
 import { timeUntil } from "@/lib/api";
 import {
-  answerDaily, createDailyDuel, dailyErrorText, dailyFocusLost, nextDailyQuestion, resignDaily, useDailyServer, useRefreshDaily,
+  answerDaily, createDailyDuel, dailyErrorText, dailyFocusLost, nextDailyQuestion, remindDailyDuel, resignDaily, useDailyServer, useRefreshDaily,
 } from "@/lib/api/daily";
 import type { DailyDuelInfo, DailyNextResponse } from "@/lib/types/events";
 import { cn } from "@/lib/utils";
@@ -137,6 +137,7 @@ function DailyRow({ d, onPlay }: { d: DailyDuelInfo; onPlay: () => void }) {
           {fmt(d.myScore ?? 0)}/{d.totalQuestions}
         </span>
       )}
+      {d.turn === "opponent" && d.remindAt !== null && <RemindButton d={d} />}
       {d.turn === "done" &&
         (d.status === "finished" && d.outcome ? (
           <Link href={`/duel/${d.duelId}/result`} className="flex min-h-11 items-center gap-2">
@@ -149,6 +150,43 @@ function DailyRow({ d, onPlay }: { d: DailyDuelInfo; onPlay: () => void }) {
           <span className="text-[13px] font-semibold text-fg-muted">{d.reason === "declined" ? "Rad etildi" : "Muddati o‘tdi"}</span>
         ))}
     </li>
+  );
+}
+
+/** Bell: nudge the opponent (server allows once per 6 h per duel; `remindAt` says when it's available again). */
+function RemindButton({ d }: { d: DailyDuelInfo }) {
+  const refresh = useRefreshDaily();
+  const [busy, setBusy] = useState(false);
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => setNow(Date.now()), [d.remindAt]);
+  const waiting = now !== null && d.remindAt !== null && d.remindAt > now;
+  return (
+    <PressKey
+      tone="plain"
+      className={cn("h-11 w-11 px-0", waiting && "opacity-50")}
+      aria-label={waiting ? `Eslatish ${timeUntil(d.remindAt!)}` : "Eslatish"}
+      title={waiting ? `Yana eslatish: ${timeUntil(d.remindAt!)}` : "Eslatish"}
+      disabled={busy}
+      onClick={async () => {
+        if (waiting) {
+          toast(`Eslatma yuborilgan. Yana ${timeUntil(d.remindAt!)} eslatish mumkin`);
+          return;
+        }
+        setBusy(true);
+        try {
+          await remindDailyDuel(d.duelId);
+          toast.success(`${d.opponent?.username ?? "Raqib"}ga eslatma yuborildi`);
+        } catch (e) {
+          const retryAt = e instanceof ApiError && typeof e.body.retryAt === "number" ? e.body.retryAt : null;
+          toast.error(retryAt ? `Yana ${timeUntil(retryAt)} eslatish mumkin` : dailyErrorText(e instanceof ApiError ? e.body.error : undefined));
+        } finally {
+          setBusy(false);
+          void refresh();
+        }
+      }}
+    >
+      <BellRing className="!size-5" />
+    </PressKey>
   );
 }
 

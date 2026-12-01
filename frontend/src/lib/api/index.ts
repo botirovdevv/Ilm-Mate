@@ -27,7 +27,9 @@ import {
   useNotificationsServer, useSuggestedUsersServer, useThreadServer, useThreadsServer, useUnreadServer,
   type DuelInviteOptions, type FriendRow, type ThreadView,
 } from "./social-server";
-import type { ChatChallenge } from "@/lib/types/events";
+import type { ChatChallenge, LeagueHistoryItem, LeagueRow, LeagueStanding } from "@/lib/types/events";
+import { useLeagueHistoryServer, useLeagueServer } from "./leagues-server";
+import { LEAGUE_TIERS } from "@/mocks/db/users";
 
 /** Mock users, plus (real mode) users the social layer has loaded from the server (friends, chat peers). */
 export const userById = (id: string): MockUser | undefined => knownUser(id) ?? mockUserById(id);
@@ -85,6 +87,49 @@ function useLeaderboardMock(subjectId: string, scope: LeaderboardScope, region?:
     rows.sort((a, b) => (scope === "weekly" ? b.growth - a.growth : b.rating - a.rating));
     return rows.map((row, i) => ({ ...row, rank: i + 1 }));
   }, [me, friendships, subjectId, scope, region]);
+}
+
+// ---------- Weekly XP league (PRD §8.3) ----------
+// Real mode: /api/leagues/me + /history (./leagues-server.ts). Mock: a 30-player Oltin group from the mock users.
+export type { LeagueStanding, LeagueHistoryItem, LeagueRow };
+export const useLeague: () => LeagueStanding | undefined = USE_BACKEND ? useLeagueServer : useLeagueMock;
+export const useLeagueHistory: () => LeagueHistoryItem[] = USE_BACKEND ? useLeagueHistoryServer : useLeagueHistoryMock;
+
+/** Current league week on the Tashkent clock (UTC+5): Monday 00:00 → next Monday 00:00. */
+function mockWeek(now = Date.now()) {
+  const tz = 5 * 3_600_000;
+  const local = new Date(now + tz);
+  const dow = (local.getUTCDay() + 6) % 7;
+  const start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - dow) - tz;
+  return { start, end: start + 7 * 86_400_000 };
+}
+function useLeagueMock(): LeagueStanding {
+  const me = useMeMock();
+  return useMemo(() => {
+    const tier = LEAGUE_TIERS.indexOf("Oltin");
+    const pool = [me, ...USERS.slice(1, 30)].map((u) => ({ u, xp: u.isMe ? 486 : u.weeklyXp })).sort((a, b) => b.xp - a.xp);
+    const rows: LeagueRow[] = pool.map(({ u, xp }, i) => ({
+      rank: i + 1,
+      user: { id: u.id, username: u.username, name: u.name, avatarColor: u.avatarColor },
+      xp,
+      zone: i < 7 ? "promote" : i >= pool.length - 5 ? "demote" : "stay",
+      isMe: !!u.isMe,
+    }));
+    const w = mockWeek();
+    const mine = rows.find((r) => r.isMe)!;
+    return {
+      week: "", startsAt: w.start, endsAt: w.end, tier, tierName: LEAGUE_TIERS[tier], tiers: LEAGUE_TIERS, groupId: "mock", capacity: 30,
+      promoteCount: 7, demoteCount: 5, myRank: mine.rank, myXp: mine.xp, todayXp: 60, dailyCap: 1000, rows,
+      lastResult: MOCK_LEAGUE_HISTORY[0],
+    };
+  }, [me]);
+}
+const MOCK_LEAGUE_HISTORY: LeagueHistoryItem[] = [
+  { week: "", tier: 1, tierName: "Kumush", rank: 3, groupSize: 30, xp: 612, result: "promoted", newTier: 2, newTierName: "Oltin", endedAt: mockWeek().start },
+  { week: "", tier: 1, tierName: "Kumush", rank: 14, groupSize: 30, xp: 240, result: "stayed", newTier: 1, newTierName: "Kumush", endedAt: mockWeek().start - 7 * 86_400_000 },
+];
+function useLeagueHistoryMock(): LeagueHistoryItem[] {
+  return MOCK_LEAGUE_HISTORY;
 }
 
 // ---------- Duels ----------

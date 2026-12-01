@@ -19,6 +19,7 @@ import { rateDuel } from "../rating/glicko.js";
 import { assessPlayer } from "./anticheat.js";
 import { isOnline, userRoom } from "./hub.js";
 import { notifyDuelResult } from "../social/notifications.js";
+import { awardXp } from "../leagues/leagues.js";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents>;
 type Seat = 0 | 1;
@@ -342,6 +343,7 @@ export class Duel {
       }),
     );
 
+    const xpGranted = [0, 0];
     await db.transaction(async (tx) => {
       await tx.update(schema.duels).set({ status: "finished", endedAt: new Date(), winnerId, reason }).where(eq(schema.duels.id, this.id));
       for (const [st, before, after, outcome] of [
@@ -349,6 +351,8 @@ export class Duel {
         [B, rb, nb, outcomeB],
       ] as const) {
         const seat = st === A ? 0 : 1;
+        // XP through the league ledger (daily cap + weekly league row); bots get none.
+        xpGranted[seat] = st.isBot ? 0 : await awardXp(tx, st.summary.id, xpFor(outcome));
         await tx.insert(schema.duelPlayers).values({
           duelId: this.id,
           userId: st.summary.id,
@@ -361,7 +365,7 @@ export class Duel {
           tabSwitches: st.tabSwitches,
           suspicious: integrity[seat].suspicious,
           suspicionReasons: integrity[seat].reasons,
-          xp: st.isBot ? 0 : xpFor(outcome),
+          xp: xpGranted[seat],
         });
         if (st.answers.length) {
           await tx.insert(schema.duelAnswers).values(
@@ -369,7 +373,7 @@ export class Duel {
           );
         }
         if (st.isBot) continue;
-        await tx.update(schema.users).set({ xp: sql`${schema.users.xp} + ${xpFor(outcome)}`, lastSeen: new Date() }).where(eq(schema.users.id, st.summary.id));
+        await tx.update(schema.users).set({ lastSeen: new Date() }).where(eq(schema.users.id, st.summary.id));
         if (ratedForReal) {
           await tx
             .update(schema.ratings)
@@ -412,7 +416,7 @@ export class Duel {
         score: { me: me.score, opponent: other.score },
         totalTimeMs: { me: me.correctTimeMs, opponent: other.correctTimeMs },
         rating: { before: Math.round(before.rating), after: Math.round(after.rating), delta: Math.round(after.rating) - Math.round(before.rating) },
-        xp: xpFor(outcome),
+        xp: xpGranted[seat],
         integrity: { me: integrity[seat], opponent: integrity[1 - seat] },
       };
     };

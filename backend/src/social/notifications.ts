@@ -88,6 +88,31 @@ export const notifyChallengeLink = (to: string, from: UserRef, c: ChatChallenge)
 export const notifyRematchMissed = (to: string, from: PlayerSummary, subjectId: string, mode: DuelMode) =>
   notify({ userId: to, kind: "rematch_missed", text: `${from.username} revansh taklif qildi (${duelLabel(subjectId, mode)}) — javob berilmadi`, href: `/profile/${from.username}`, actorId: from.id });
 
+/**
+ * Daily duel: it's my turn. `why`: created — someone started a daily duel against me (or joined my seek);
+ * finished — the opponent played their whole set; remind — the opponent nudged me.
+ */
+export function notifyDailyTurn(to: string, from: UserRef, subjectId: string, why: "created" | "joined" | "finished" | "remind") {
+  const what = `${subjectName(subjectId)} · kunlik duel`;
+  const text = {
+    created: `${from.username} sizni kunlik duelga chaqirdi (${what}) — navbat sizda`,
+    joined: `${from.username} kunlik duelingizga qo‘shildi (${what}) — navbat sizda`,
+    finished: `${from.username} savollarini yechib bo‘ldi (${what}) — navbat sizda`,
+    remind: `${from.username} eslatmoqda: kunlik duelda navbat sizda (${what})`,
+  }[why];
+  return notify({ userId: to, kind: "daily_turn", text, href: "/daily-duels", actorId: from.id });
+}
+
+const RESULT_TEXT: Record<"promoted" | "demoted" | "stayed", (p: { rank: number; xp: number; tierName: string; newTierName: string }) => string> = {
+  promoted: (p) => `Tabriklaymiz! ${p.newTierName} ligasiga ko‘tarildingiz (${p.tierName}da ${p.rank}-o‘rin, ${p.xp} XP)`,
+  demoted: (p) => `${p.newTierName} ligasiga tushdingiz (${p.tierName}da ${p.rank}-o‘rin, ${p.xp} XP)`,
+  stayed: (p) => `${p.tierName} ligasida qoldingiz (${p.rank}-o‘rin, ${p.xp} XP)`,
+};
+
+/** Week-end league result (PRD §8.3). */
+export const notifyLeagueResult = (p: { userId: string; rank: number; xp: number; result: "promoted" | "demoted" | "stayed"; tierName: string; newTierName: string }) =>
+  notify({ userId: p.userId, kind: "league", text: RESULT_TEXT[p.result](p), href: "/league" });
+
 const OUTCOME: Record<DuelOutcome, string> = { win: "G‘alaba", loss: "Mag‘lubiyat", draw: "Durang" };
 
 /**

@@ -303,7 +303,7 @@ export function useUnreadServer(): { messages: number; notifications: number } {
 }
 
 // ---------- Live updates (Socket.IO) ----------
-const TOAST_KINDS: AppNotification["kind"][] = ["friend_request", "friend_accepted", "duel_invite", "rematch_missed"];
+const TOAST_KINDS: AppNotification["kind"][] = ["friend_request", "friend_accepted", "duel_invite", "rematch_missed", "daily_turn", "league"];
 
 /**
  * Mount once in the app shell (real mode). Keeps message/notification caches in sync with the server:
@@ -337,6 +337,12 @@ export function useSocialLive(enabled: boolean, onOpen: (href: string) => void) 
           qc().setQueryData<Notification[]>(KEYS.notifications, (list) => (list && !list.some((x) => x.id === n.id) ? [toNotification(n), ...list] : list));
           void qc().invalidateQueries({ queryKey: KEYS.unread });
           if (n.kind === "friend_request" || n.kind === "friend_accepted") void qc().invalidateQueries({ queryKey: KEYS.friends });
+          // Daily duel turn / result → refresh the daily lists; any duel result or week end → league standing + profile XP.
+          if (n.kind === "daily_turn" || n.kind === "duel_result") void qc().invalidateQueries({ queryKey: ["daily"] });
+          if (n.kind === "duel_result" || n.kind === "league") {
+            void qc().invalidateQueries({ queryKey: ["league"] });
+            void qc().invalidateQueries({ queryKey: ["me"] });
+          }
           if (TOAST_KINDS.includes(n.kind)) toast(n.text, { action: { label: "Ochish", onClick: () => onOpen(n.href) } });
         });
         // A reconnect may have missed events: refetch what is cached.

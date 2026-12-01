@@ -30,6 +30,8 @@ export const nextDailyQuestion = (id: string) => apiPost<DailyNextResponse>(`/da
 export const answerDaily = (id: string, p: AnswerSubmitPayload) => apiPost<DailyAnswerResponse>(`/daily/${id}/answer`, p);
 export const dailyFocusLost = (id: string) => apiPost<{ ok: true }>(`/daily/${id}/focus-lost`, {});
 export const resignDaily = (id: string) => apiPost<DailyDuelInfo>(`/daily/${id}/resign`, {});
+/** Nudge the opponent; 429 `too_soon` with `retryAt` (epoch ms) inside the 6 h window. */
+export const remindDailyDuel = (id: string) => apiPost<DailyDuelInfo>(`/daily/${id}/remind`, {});
 
 /** Uzbek error text for the create form. */
 export function dailyErrorText(code: string | undefined) {
@@ -42,6 +44,10 @@ export function dailyErrorText(code: string | undefined) {
       return "Faol kunlik duellar juda ko‘p";
     case "opponent_busy":
       return "Raqibda faol duellar juda ko‘p";
+    case "not_waiting":
+      return "Hozir eslatib bo‘lmaydi";
+    case "bot":
+      return "Botga eslatma yuborilmaydi";
     default:
       return "Server bilan aloqa yo‘q";
   }

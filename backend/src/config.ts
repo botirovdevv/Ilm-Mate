@@ -30,6 +30,15 @@ const Env = z.object({
   DAILY_SEEK_BOT_HOURS: z.coerce.number().positive().default(12),
   /** How often the expiry job looks for overdue daily turns, ms. */
   DAILY_SWEEP_MS: z.coerce.number().int().min(500).default(60_000),
+  /** A player can nudge an opponent who hasn't finished a daily duel once per this many hours (per duel). */
+  DAILY_REMIND_HOURS: z.coerce.number().positive().default(6),
+  // ---- Weekly XP leagues (PRD §8.3) ----
+  /** Players per league group. */
+  LEAGUE_GROUP_SIZE: z.coerce.number().int().min(2).default(30),
+  /** Max XP a player can earn per (Tashkent) day. */
+  XP_DAILY_CAP: z.coerce.number().int().positive().default(1000),
+  /** How often the week-end job looks for groups whose week has ended, ms. */
+  LEAGUE_SWEEP_MS: z.coerce.number().int().min(500).default(60_000),
 });
 
 export const config = Env.parse(process.env);

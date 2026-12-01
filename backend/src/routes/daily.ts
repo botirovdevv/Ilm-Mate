@@ -2,14 +2,14 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { authRequired } from "../auth.js";
-import { createDaily, dailyInfo, DailyError, focusLost, listDaily, nextQuestion, resignDaily, settleIfOverdue, submitAnswer } from "../daily/daily.js";
+import { createDaily, dailyInfo, DailyError, focusLost, listDaily, nextQuestion, remindDaily, resignDaily, settleIfOverdue, submitAnswer } from "../daily/daily.js";
 
 const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response) =>
   fn(req, res).catch((e) => {
     if (e instanceof z.ZodError) return res.status(400).json({ error: "invalid_input", issues: e.issues });
-    if (e instanceof DailyError) return res.status(e.status).json({ error: e.code });
+    if (e instanceof DailyError) return res.status(e.status).json({ error: e.code, ...e.extra });
     console.error(e);
     res.status(500).json({ error: "internal" });
   });
@@ -73,6 +73,9 @@ export function dailyRouter(duelRecord: (duelId: string, viewerId?: string) => P
   );
 
   r.post("/:id/resign", wrap(async (req, res) => res.json(await resignDaily(req.user!.id, duelId(req)))));
+
+  /** Nudge the opponent (`daily_turn` notification). Once per DAILY_REMIND_HOURS per duel; 429 `too_soon` + `retryAt`. */
+  r.post("/:id/remind", wrap(async (req, res) => res.json(await remindDaily(req.user!.id, duelId(req)))));
 
   /** The finished duel as a DuelRecord (Result / Review); 409 while it is still being played. */
   r.get(

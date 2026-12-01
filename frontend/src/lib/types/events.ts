@@ -176,6 +176,11 @@ export interface DailyDuelInfo {
   outcome?: DuelOutcome;
   /** finished: completed / resign / timeout; aborted: declined / expired. */
   reason?: string;
+  /**
+   * Only while turn = "opponent" and the opponent is a human: epoch ms from which I can send a reminder
+   * (POST /daily/:id/remind, once per 6 h per duel); ≤ now means "available now". null otherwise.
+   */
+  remindAt: number | null;
 }
 
 export interface DailyCreatePayload {
@@ -242,7 +247,11 @@ export interface MessagesReadPayload {
   at: number;
 }
 
-export type NotificationKind = "friend_request" | "friend_accepted" | "duel_invite" | "rematch_missed" | "duel_result";
+/**
+ * daily_turn: a daily duel was created against me / my seek got an opponent / the opponent finished their set /
+ * the opponent sent a reminder (→ `/daily-duels`). league: week-end promotion / demotion / stay (→ `/league`).
+ */
+export type NotificationKind = "friend_request" | "friend_accepted" | "duel_invite" | "rematch_missed" | "duel_result" | "daily_turn" | "league";
 
 export interface AppNotification {
   id: string;
@@ -254,6 +263,68 @@ export interface AppNotification {
   at: number;
   read: boolean;
   actor?: { id: string; username: string; name: string; avatarColor: string };
+}
+
+// ---------- Weekly XP leagues (PRD §8.3) — REST /api/leagues ----------
+// XP earned in a week (Monday 00:00 – Sunday 24:00, Asia/Tashkent) counts for the league. A player joins a
+// group of up to 30 players of their tier with their first XP of the week. At week end the top of each group
+// moves one tier up, the bottom one tier down (7 up / 5 down in a full group, scaled for smaller groups).
+// Players with no XP that week keep their tier. Daily XP is capped (1000). XP never affects rating.
+
+export type LeagueZone = "promote" | "stay" | "demote";
+export type LeagueResult = "promoted" | "demoted" | "stayed";
+
+export interface LeagueRow {
+  rank: number;
+  user: { id: string; username: string; name: string; avatarColor: string };
+  xp: number;
+  zone: LeagueZone;
+  isMe: boolean;
+}
+
+/** GET /leagues/me — my current week. */
+export interface LeagueStanding {
+  /** ISO week key, e.g. "2026-W49". */
+  week: string;
+  /** Epoch ms of the week start / end (Tashkent Monday 00:00). */
+  startsAt: number;
+  endsAt: number;
+  /** 0 = lowest. */
+  tier: number;
+  tierName: string;
+  /** All tier names, lowest first. */
+  tiers: string[];
+  /** null until I earn XP this week (then I'm placed in a group). */
+  groupId: string | null;
+  /** Max players per group. */
+  capacity: number;
+  /** For the current group size: ranks 1..promoteCount go up, the last demoteCount go down. */
+  promoteCount: number;
+  demoteCount: number;
+  myRank: number | null;
+  myXp: number;
+  /** XP earned today (Tashkent day) and the daily cap. */
+  todayXp: number;
+  dailyCap: number;
+  rows: LeagueRow[];
+  /** My most recent finished week, if any (for a "you were promoted" banner). */
+  lastResult: LeagueHistoryItem | null;
+}
+
+/** GET /leagues/history — my finished weeks, newest first. */
+export interface LeagueHistoryItem {
+  week: string;
+  tier: number;
+  tierName: string;
+  rank: number;
+  groupSize: number;
+  xp: number;
+  result: LeagueResult;
+  /** Tier after the week. */
+  newTier: number;
+  newTierName: string;
+  /** Epoch ms when the week ended. */
+  endedAt: number;
 }
 
 export interface ServerToClientEvents {

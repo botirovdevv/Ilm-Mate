@@ -4,7 +4,7 @@
 // the live-duel rules (rapid-style points ± "Ishonchim komil") and decides the winner with the same
 // winner rules + Glicko-2 + XP + anti-cheat. State lives in Postgres (`duels` mode 'daily' + `daily_seats`),
 // so nothing is lost on restart; an interval job (startDailyJobs) settles overdue turns.
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
 import { config } from "../config.js";
 import { MODE_CONFIG, type PlayerSummary } from "../contract/domain.js";
@@ -19,6 +19,8 @@ import { getRating, pickBot, pickQuestions, playerSummary, toPublic, type DbQues
 import { decideOutcome, flipOutcome, scoreAnswer, xpFor } from "../realtime/duel.js";
 import { assessPlayer } from "../realtime/anticheat.js";
 import { rateDuel } from "../rating/glicko.js";
+import { awardXp } from "../leagues/leagues.js";
+import { notifyDailyTurn, notifyDuelResult } from "../social/notifications.js";
 
 export const DAILY_MODE = "daily" as const;
 const CFG = MODE_CONFIG.daily; // 10 questions × 90 s
@@ -30,6 +32,7 @@ const CONFIDENCE_PER_DUEL = 2;
 export const MAX_ACTIVE_DAILY = 30;
 const turnMs = () => config.DAILY_TURN_HOURS * 3_600_000;
 const seekBotMs = () => config.DAILY_SEEK_BOT_HOURS * 3_600_000;
+const remindMs = () => config.DAILY_REMIND_HOURS * 3_600_000;
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type SeatRow = typeof schema.dailySeats.$inferSelect;
@@ -40,6 +43,8 @@ export class DailyError extends Error {
   constructor(
     public status: number,
     public code: string,
+    /** Extra fields for the JSON error body (e.g. `retryAt`). */
+    public extra?: Record<string, unknown>,
   ) {
     super(code);
   }
@@ -123,6 +128,7 @@ export async function createDaily(userId: string, o: { subjectId: string; oppone
       humans: isBot ? [userId] : [userId, opp.id],
     });
     if (isBot) await playBotSeat(id, 1);
+    else await notifyTurn(opp.id, userId, o.subjectId, "created");
     return (await dailyInfo(id, userId))!;
   }
   const joined = await joinSeek(userId, o.subjectId, o.rated);
@@ -159,6 +165,9 @@ async function joinSeek(userId: string, subjectId: string, rated: boolean): Prom
     });
     if (ok) {
       await settle(s.duelId); // the creator may already be done and overdue cases resolve here
+      // The creator still has questions to play → tell them an opponent arrived.
+      const info = await dailyInfo(s.duelId, s.creatorId!);
+      if (info?.turn === "me") await notifyTurn(s.creatorId!, userId, subjectId, "joined");
       return s.duelId;
     }
   }
@@ -185,7 +194,9 @@ async function attachBot(duelId: string) {
     await tx.update(duels).set({ status: "active", rated: false, source: "bot" }).where(eq(duels.id, duelId));
     return true;
   });
-  if (ok) await playBotSeat(duelId, 1);
+  if (!ok) return;
+  await playBotSeat(duelId, 1);
+  if ((await dailyInfo(duelId, seat0.userId))?.turn === "me") await notifyTurn(seat0.userId, bot.id, duel.subjectId, "joined");
 }
 
 /** The bot plays its whole set at once with the live bot's accuracy/speed model. */
@@ -217,6 +228,58 @@ async function playBotSeat(duelId: string, seat: number) {
       .where(and(eq(dailySeats.duelId, duelId), eq(dailySeats.seat, seat)));
   });
   await settle(duelId);
+}
+
+// ---------------------------------------------------------------- notifications
+
+/** `daily_turn` notification to `to` about `fromId`; never fails the request that triggered it. */
+async function notifyTurn(to: string, fromId: string, subjectId: string, why: Parameters<typeof notifyDailyTurn>[3]) {
+  try {
+    const from = await db.query.users.findFirst({ where: eq(users.id, fromId), columns: { id: true, username: true } });
+    if (from) await notifyDailyTurn(to, from, subjectId, why);
+  } catch (e) {
+    console.error("daily_turn notification", e);
+  }
+}
+
+/** I just finished my set: if the duel is still on and the opponent hasn't played everything, it's their turn. */
+async function afterSetDone(duelId: string, userId: string) {
+  const d = await db.query.duels.findFirst({ where: eq(duels.id, duelId) });
+  if (!d || d.status !== "active") return;
+  const seats = await db.select().from(dailySeats).where(eq(dailySeats.duelId, duelId));
+  const other = seats.find((s) => s.userId && s.userId !== userId);
+  if (other?.userId && !other.finishedAt) await notifyTurn(other.userId, userId, d.subjectId, "finished");
+}
+
+/**
+ * "Remind" (bell): I've finished, the opponent hasn't. Once per DAILY_REMIND_HOURS per duel, claimed
+ * atomically on the opponent's seat. Errors: 404 not_found, 409 not_waiting (not my finished / their open turn),
+ * 409 bot, 429 too_soon (+ retryAt).
+ */
+export async function remindDaily(userId: string, duelId: string): Promise<DailyDuelInfo> {
+  const info = await dailyInfo(duelId, userId);
+  if (!info) throw new DailyError(404, "not_found");
+  if (info.turn !== "opponent" || !info.opponent) throw new DailyError(409, "not_waiting");
+  if (info.opponent.isBot) throw new DailyError(409, "bot");
+  const cutoff = new Date(Date.now() - remindMs());
+  const [claimed] = await db
+    .update(dailySeats)
+    .set({ remindedAt: new Date() })
+    .where(
+      and(
+        eq(dailySeats.duelId, duelId),
+        eq(dailySeats.userId, info.opponent.id),
+        isNull(dailySeats.finishedAt),
+        or(isNull(dailySeats.remindedAt), lt(dailySeats.remindedAt, cutoff)),
+      ),
+    )
+    .returning();
+  if (!claimed) {
+    const again = await dailyInfo(duelId, userId);
+    throw new DailyError(429, "too_soon", { retryAt: again?.remindAt ?? null });
+  }
+  await notifyTurn(info.opponent.id, userId, info.subjectId, "remind");
+  return (await dailyInfo(duelId, userId))!;
 }
 
 // ---------------------------------------------------------------- play
@@ -262,6 +325,7 @@ async function closeQuestion(tx: Tx, seat: SeatRow, q: DbQuestion, total: number
 export async function nextQuestion(userId: string, duelId: string): Promise<DailyNextResponse> {
   await settleIfOverdue(duelId);
   const qs = await duelQuestionList(duelId);
+  let finishedNow = false; // the last question just timed out → my set is done
   const res = await db.transaction(async (tx) => {
     const d = await lockDuel(tx, duelId);
     if (!d) throw new DailyError(404, "not_found");
@@ -270,7 +334,10 @@ export async function nextQuestion(userId: string, duelId: string): Promise<Dail
     const now = Date.now();
     if (seat.servedAt && now > seat.servedAt.getTime() + WINDOW_MS + GRACE_MS) {
       seat = await closeQuestion(tx, seat, qs[seat.answered], qs.length, null);
-      if (seat.finishedAt) return null;
+      if (seat.finishedAt) {
+        finishedNow = true;
+        return null;
+      }
     }
     if (!seat.servedAt) {
       if (seat.deadline && now > seat.deadline.getTime()) return null; // turn over; settle() handles it
@@ -293,6 +360,7 @@ export async function nextQuestion(userId: string, duelId: string): Promise<Dail
   });
   if (res) return res;
   await settle(duelId);
+  if (finishedNow) await afterSetDone(duelId, userId);
   return { done: true, duel: (await dailyInfo(duelId, userId))! };
 }
 
@@ -311,7 +379,10 @@ export async function submitAnswer(userId: string, duelId: string, p: AnswerSubm
     const row = await closeQuestion(tx, seat, q, qs.length, late ? null : { answer: p.answer, confident: p.confident, at });
     return { index: seat.answered, late, done: !!row.finishedAt };
   });
-  if (r.done) await settle(duelId);
+  if (r.done) {
+    await settle(duelId);
+    await afterSetDone(duelId, userId);
+  }
   return { ...r, duel: (await dailyInfo(duelId, userId))! };
 }
 
@@ -364,7 +435,7 @@ export async function settleIfOverdue(duelId: string) {
  */
 export async function settle(duelId: string, resignedSeat?: number) {
   const qs = await duelQuestionList(duelId);
-  await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const d = await lockDuel(tx, duelId);
     if (!d || !isOpen(d)) return;
     const seats = await lockSeats(tx, duelId);
@@ -395,8 +466,27 @@ export async function settle(duelId: string, resignedSeat?: number) {
     if (resignedSeat !== undefined) [outcomeA, reason] = [resignedSeat === 0 ? "loss" : "win", "resign"];
     else if (A.forfeited || B.forfeited) [outcomeA, reason] = [A.forfeited ? "loss" : "win", "timeout"];
     else [outcomeA, reason] = [decideOutcome(A, B), "completed"];
-    await persistResult(tx, d, [A, B], outcomeA, reason, qs);
+    return persistResult(tx, d, [A, B], outcomeA, reason, qs);
   });
+  if (result) await notifySettled(result);
+}
+
+/** "Duel finished" for both humans (→ Result page). Never stored as read: daily results arrive while away. */
+async function notifySettled(r: { duel: DuelRow; ids: string[]; outcomes: DuelOutcome[]; deltas: (number | null)[] }) {
+  const summaries = await Promise.all(r.ids.map((id) => summaryOf(id, r.duel.subjectId)));
+  for (const i of [0, 1]) {
+    if (summaries[i].isBot) continue;
+    await notifyDuelResult({
+      userId: r.ids[i],
+      opponent: summaries[1 - i],
+      duelId: r.duel.id,
+      subjectId: r.duel.subjectId,
+      mode: DAILY_MODE,
+      outcome: r.outcomes[i],
+      delta: r.deltas[i],
+      seenLive: false,
+    }).catch((e) => console.error("daily duel_result notification", e));
+  }
 }
 
 /** Same persistence as Duel.finish(): duel_players, Glicko-2 + history (rated humans), XP, question counters, anti-cheat. */
@@ -425,7 +515,8 @@ async function persistResult(tx: Tx, d: DuelRow, seats: SeatRow[], outcomeA: Due
       questions: qs,
       answers: mine.map((a) => ({ questionId: a.questionId, isCorrect: a.isCorrect, timeMs: a.timeMs, answered: a.answer !== null })),
     });
-    const xp = isBot[i] ? 0 : xpFor(outcomes[i]);
+    // XP through the league ledger (daily cap + weekly league row); bots get none.
+    const xp = isBot[i] ? 0 : await awardXp(tx, ids[i], xpFor(outcomes[i]));
     await tx.insert(schema.duelPlayers).values({
       duelId: d.id,
       userId: ids[i],
@@ -447,7 +538,6 @@ async function persistResult(tx: Tx, d: DuelRow, seats: SeatRow[], outcomeA: Due
         .where(eq(questions.id, a.questionId));
     }
     if (isBot[i]) continue;
-    await tx.update(users).set({ xp: sql`${users.xp} + ${xp}` }).where(eq(users.id, ids[i]));
     if (ratedForReal) {
       const o = outcomes[i];
       await tx
@@ -467,6 +557,8 @@ async function persistResult(tx: Tx, d: DuelRow, seats: SeatRow[], outcomeA: Due
       await tx.insert(schema.ratingHistory).values({ userId: ids[i], subjectId: d.subjectId, mode: DAILY_MODE, rating: after.rating, duelId: d.id });
     }
   }
+  const delta = (b: { rating: number }, a: { rating: number }) => (ratedForReal ? Math.round(a.rating) - Math.round(b.rating) : null);
+  return { duel: d, ids, outcomes, deltas: [delta(ra, na), delta(rb, nb)] };
 }
 
 // ---------------------------------------------------------------- read
@@ -508,6 +600,12 @@ export async function dailyInfo(duelId: string, viewerId: string): Promise<Daily
     createdAt: d.startedAt.getTime(),
     outcome,
     reason: done ? (d.reason ?? undefined) : undefined,
+    remindAt:
+      turn === "opponent" && opponent && !opponent.isBot
+        ? other.remindedAt
+          ? other.remindedAt.getTime() + remindMs()
+          : (mine.finishedAt?.getTime() ?? 0)
+        : null,
   };
 }
 

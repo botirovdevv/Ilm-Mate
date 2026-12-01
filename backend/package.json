@@ -14,7 +14,8 @@
     "test:auth": "tsx scripts/test-auth.ts",
     "smoke:social": "tsx scripts/smoke-social.ts",
     "smoke:daily": "tsx scripts/smoke-daily.ts",
-    "smoke:messages": "tsx scripts/smoke-messages.ts"
+    "smoke:messages": "tsx scripts/smoke-messages.ts",
+    "smoke:leagues": "tsx scripts/smoke-leagues.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

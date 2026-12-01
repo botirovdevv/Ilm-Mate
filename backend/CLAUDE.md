@@ -24,6 +24,8 @@ pnpm test:auth              # Telegram hash unit checks + (server up) phone OTP 
 pnpm smoke:social           # e2e: friend link (/d/:code) duel, rematch accept/decline, bot rematch
 pnpm smoke:daily            # e2e: daily (async) duels over REST; start the server with DAILY_SWEEP_MS=2000 and pass the same env
 pnpm smoke:messages         # e2e: friends, DMs (live + pagination + unread), duel invite via message, notifications, block
+pnpm smoke:leagues          # e2e: daily-duel notifications + remind, weekly XP, daily cap, weekly leaderboard, simulated week rollover
+                            #   (start the server with LEAGUE_SWEEP_MS=2000 and pass the same env to test the server's job; otherwise the script runs it)
 ```
 All smoke scripts take `BASE_URL=http://localhost:<port>`.
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
@@ -45,7 +47,12 @@ src/
     rematch.ts          rematch offers after duel.end (in-memory, 2 min window)
     challenges.ts       friend challenge links /d/:code (DB table `challenges`, waiting hosts in memory)
     hub.ts              `emitToUser()` / `isOnline()` so REST handlers and services can push to `user:<id>` rooms
-  daily/daily.ts        daily (async) duels: create/join seek, serve question + server timer, answer, settle, expiry job
+  daily/daily.ts        daily (async) duels: create/join seek, serve question + server timer, answer, settle, expiry job,
+                        turn/result notifications, remind
+  leagues/
+    week.ts             league calendar: ISO week key + start/end and day key on the Asia/Tashkent clock (UTC+5)
+    leagues.ts          awardXp() (all XP goes through it: daily cap, users.xp, weekly league row + group placement),
+                        week-end job closeDueGroups() (rank, promote/demote, notify), standing + history reads
   social/
     messages.ts         1:1 conversations + messages, unread via per-side read markers, cursor pagination
     notifications.ts    notify() (insert + `notification.new`), typed helpers per kind, list/read/unread
@@ -54,6 +61,7 @@ src/
   routes/daily.ts       /api/daily REST (mounted from api.ts)
   routes/auth.ts        login endpoints: dev-login, telegram, google, phone OTP, username onboarding
   routes/social.ts      friends, suggestions, block, messages, notifications, unread (mounted on /api)
+  routes/leagues.ts     /api/leagues REST (mounted from api.ts)
   login/                accounts.ts (identities → users, default ratings, publicUser), telegram.ts (hash check),
                         google.ts (ID token via JWKS), otp.ts (codes + limits), sms.ts (console / Eskiz stub)
   ai/openai.ts          explainAnswer(), generateQuiz()
@@ -62,6 +70,7 @@ scripts/test-auth.ts    auth tests
 scripts/smoke-social.ts friend link duel + rematch (human and bot) + error cases  (pnpm smoke:social)
 scripts/smoke-daily.ts  daily duels: full play, per-question timeout, late answer, expiry job, forfeit/decline/resign, random seek, bot (pnpm smoke:daily)
 scripts/smoke-messages.ts social layer between two users (pnpm smoke:messages)
+scripts/smoke-leagues.ts  daily-duel notifications/remind, weekly XP + cap, weekly leaderboard, week rollover (pnpm smoke:leagues)
 ```
 
 ## Rules that must not be broken
@@ -72,6 +81,7 @@ scripts/smoke-messages.ts social layer between two users (pnpm smoke:messages)
 4. Bot duels are always unrated. Rated + human-vs-human only updates `ratings` and inserts `rating_history`.
 5. One live duel per user (`activeDuels`). A `queue.join` while in a duel re-syncs (page refresh) instead of queueing.
 6. ESM: relative imports need the `.js` suffix.
+7. **XP only through `awardXp(tx, userId, amount)`** (`leagues/leagues.ts`), inside the transaction that earns it. Never `update users set xp = …` directly: the daily cap and the weekly league row would drift.
 
 ## Auth
 All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`). Socket.IO clients pass it as `io(url, { auth: { token } })`; REST as `Authorization: Bearer <token>`.
@@ -93,13 +103,13 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /auth/phone/verify | opt | `{ phone, code }` → session; 400 `invalid_code` (+`attemptsLeft`), `code_expired`; 429 `too_many_attempts` |
 | POST | /auth/username | ✓ | `{ username, name? }` → session with a fresh token; 409 `username_taken` |
 | GET | /auth/username-available?username= | – | `{ available }` |
-| GET | /me | ✓ | user + `needsUsername` + `linked{telegram,google,phone}` + `ratings[]` (with `history` last 30) |
-| GET | /users/:username | – | public user fields + ratings (no identities / needsUsername) |
+| GET | /me | ✓ | user + `needsUsername` + `linked{telegram,google,phone}` + `weeklyXp` + `leagueTier`/`leagueName` + `ratings[]` (with `history` last 30) |
+| GET | /users/:username | – | public user fields (incl. `weeklyXp`, `leagueTier`, `leagueName`) + ratings (no identities / needsUsername) |
 | GET | /users/:username/duels?limit= | – | array of DuelRecord (newest first) |
 | GET | /duels/:id | opt | DuelRecord from the viewer's perspective (Review/Result screens) |
 | GET | /duels/:id/comments | – | review comments |
 | POST | /duels/:id/comments | ✓ | `{ questionId, text }` |
-| GET | /leaderboard?subject&mode&scope&region&limit | opt | provisional (RD>110) and bots excluded |
+| GET | /leaderboard?subject&mode&scope&region&limit | opt | provisional (RD>110) and bots excluded. `scope`: all / region / friends / weekly. Every row has `growth` = rating now − rating before the first rated game of this league week; `weekly` lists only players with a rated game this week, sorted by growth |
 | GET | /friends | ✓ | `[{ user: card, status: accepted\|incoming\|outgoing\|blocked, since, h2h{w,l,d} }]`; `card` = public user + `ratings[]` (no history). Blocks by the other side are hidden |
 | GET | /friends/suggestions?limit= | ✓ | cards of humans near my math/blitz rating with no relation to me |
 | POST | /friends/:peer | ✓ | request (→ `friend_request` notification); if they already asked me it accepts. 403 `blocked` |
@@ -127,17 +137,24 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /daily/:id/focus-lost | ✓ | tab-switch counter (anti-cheat) while a question is open |
 | POST | /daily/:id/resign | ✓ | before playing any question = decline (aborted, unrated); after = loss (`resign`) |
 | GET | /daily/:id/result | ✓ | DuelRecord once finished (same as /duels/:id); 409 `not_finished` |
+| POST | /daily/:id/remind | ✓ | nudge the opponent (`daily_turn` notification) when I'm done and they aren't → DailyDuelInfo. Once per `DAILY_REMIND_HOURS` (6) per duel: 429 `too_soon` + `retryAt`; 409 `not_waiting` / `bot`. `DailyDuelInfo.remindAt` = when it's available |
+| GET | /leagues/me | ✓ | LeagueStanding: week key/start/end, tier, my group table with `zone` per row, promote/demote counts, my rank/XP, `todayXp`/`dailyCap`, `lastResult` |
+| GET | /leagues/history?limit= | ✓ | LeagueHistoryItem[] (finished weeks, newest first: tier, rank, group size, XP, result, new tier) |
 
 DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
 
 ### Daily (async) duels
 `duels` row with `mode='daily'` + two `daily_seats` rows (per-seat progress, open question `served_at`, score, deadline). 10 questions × 90 s (`MODE_CONFIG.daily`; fewer if the bank is small), rapid-style scoring with "Ishonchim komil", the live winner rules (`decideOutcome` in duel.ts), Glicko-2 on the separate `daily` rating pool, XP and anti-cheat at settle. Each player has `DAILY_TURN_HOURS` (24) from joining. Settling (`settle()` in daily/daily.ts) happens when both seats are done, on resign, on reads of an overdue duel and in the expiry job (`DAILY_SWEEP_MS`): a seat that never opened a question forfeits (other wins, reason `timeout`; both → aborted `expired`); a late seat's unplayed questions score 0. Random seeks nobody joins get a bot after `DAILY_SEEK_BOT_HOURS` (bot duels unrated). Statuses: `waiting` (seek) → `active` → `finished` / `aborted` (`declined`, `expired`).
+Notifications: `daily_turn` to the opponent when a duel is created against them, to the seek creator when someone (or the fallback bot) joins and they still have to play, to the other player when one finishes their set, and on remind (`daily_seats.reminded_at` claimed atomically); `duel_result` to both humans on settle (always unread).
+
+### Weekly XP leagues (PRD §8.3)
+Week = Monday 00:00 → Monday 00:00 **Asia/Tashkent** (UTC+5, ISO week key `2026-W49`, `leagues/week.ts`). `awardXp()` caps XP at `XP_DAILY_CAP` (1000) per Tashkent day, adds it to `users.xp` and to `league_members` (week, user → group, tier, xp, day/dayXp). The first XP of the week places the player in an open `league_groups` row of their tier (`size < LEAGUE_GROUP_SIZE` (30), claimed with `UPDATE … FOR UPDATE SKIP LOCKED`) or opens a new one. Tiers (`users.league_tier`): Bronza, Kumush, Oltin, Safir, Yoqut, Zumrad, Ametist, Marvarid, Obsidian, Olmos. Week end (`closeDueGroups()`, every `LEAGUE_SWEEP_MS` + on start): each group with `ends_at` passed is claimed (`closed_at`), ranked by XP (ties: who got there first), top `ceil(n·7/30)` promoted, bottom `floor(n·5/30)` demoted (7/5 in a full group; none up from Olmos / down from Bronza), `final_rank`/`result` stored, `users.league_tier` updated, `league` notification. Players with no XP in a week aren't in a group and keep their tier. Duel XP: 10 + 10 for a win (live and daily; bots none).
 
 ## Socket.IO events
 See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`, `rematch.request|accept|decline {duelId}`, `challenge.wait|accept {code}`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`, `rematch.offered`, `rematch.declined`, `challenge.error`.
 
 Rematch: either player sends `rematch.request {duelId}` within 2 min of `duel.end`; the other gets `rematch.offered`; `rematch.accept` (or both requesting) starts a new duel with the same subject/mode/rated and sends `match.found` to both. Vs a bot the bot accepts immediately. `rematch.declined.reason`: declined / expired / unavailable (opponent offline, busy, or rematch already played).
 Social (server → client, sent to every tab of the user): `message.new` (ChatMessage, to both sender and recipient), `message.read` (`{ conversationId, readerId, peerId, at }`), `notification.new` (AppNotification). Sending is REST only. `:peer` in social routes accepts a user id or a username.
-Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at duel end).
+Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at the end of a live duel; daily results are always unread), `daily_turn` (→ `/daily-duels`: challenged / opponent joined / opponent finished / reminder), `league` (→ `/league`: week-end promoted / demoted / stayed).
 
 Friend link: creator `POST /challenges`, then sends `challenge.wait {code}` from the duel page; the friend sends `challenge.accept {code}` → one duel (source `link`). The code is claimed atomically (single use). `challenge.error.reason`: not_found, expired, used, cancelled, own, not_owner, host_offline (creator isn't waiting), busy. Both events re-sync instead if the user already has a live duel.

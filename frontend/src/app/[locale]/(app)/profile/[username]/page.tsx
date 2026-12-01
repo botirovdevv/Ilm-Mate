@@ -11,7 +11,7 @@ import { EmptyState, StatCell, StatGrid, Tabs, subjectName } from "@/components/
 import { ReportDialog } from "@/components/kit/report-dialog";
 import {
   BADGES, COMMUNITIES, blockUser, removeFriend, report, sendFriendRequest, timeAgo,
-  useDuelHistory, useFriends, useJoinedCommunities, useUser,
+  useDuelHistory, useFriends, useJoinedCommunities, useLeague, useUser,
 } from "@/lib/api";
 import { SUBJECT_TREE } from "@/mocks/db/content";
 import { rng } from "@/mocks/db/rng";
@@ -26,6 +26,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const friends = useFriends();
   const history = useDuelHistory();
   const joined = useJoinedCommunities();
+  const league = useLeague();
   const [tab, setTab] = useState<Tab>("overview");
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -129,7 +130,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
               <Trophy className="size-8 text-[#f2c14e]" />
               <span>
                 <span className="block text-[18px] font-bold text-fg">{user.league} ligasi</span>
-                <span className="text-[13px] text-fg-muted">{isMe ? "4-o‘rindasiz" : "Haftalik XP"}</span>
+                <span className="text-[13px] text-fg-muted">{isMe && league?.myRank ? `${league.myRank}-o‘rindasiz` : `Haftalik XP: ${user.weeklyXp}`}</span>
               </span>
             </Link>
           </aside>

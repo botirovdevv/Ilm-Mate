@@ -39,6 +39,10 @@ export interface ServerProfile {
   school: string | null;
   role: "student" | "teacher" | "moderator" | "admin" | "bot";
   xp: number;
+  /** XP earned in the current league week (Tashkent Monday 00:00 →). */
+  weeklyXp?: number;
+  /** League tier name, e.g. "Oltin". */
+  leagueName?: string;
   streak: number;
   createdAt: string;
   lastSeen: string;
@@ -53,6 +57,8 @@ interface ServerLeaderRow {
   region: string | null;
   rating: number;
   games: number;
+  /** Rating change since the start of this league week. */
+  growth?: number;
 }
 
 export type LeaderboardScope = "all" | "region" | "friends" | "weekly";
@@ -93,8 +99,8 @@ function relTime(at: number) {
   return `${Math.round(h / 24)} kun oldin`;
 }
 
-const LEAGUES = ["Bronza", "Kumush", "Oltin", "Safir", "Yoqut", "Zumrad"];
-const leagueFor = (xp: number) => LEAGUES[Math.min(LEAGUES.length - 1, Math.floor(xp / 1000))];
+/** Placeholder league name before the server says (new players start in Bronza). */
+const DEFAULT_LEAGUE = "Bronza";
 
 export function profileToUser(p: ServerProfile, isMe: boolean): MockUser {
   const seen = new Date(p.lastSeen).getTime();
@@ -109,9 +115,9 @@ export function profileToUser(p: ServerProfile, isMe: boolean): MockUser {
     joined: p.createdAt.slice(0, 10),
     ratings: mapRatings(p.ratings),
     xp: p.xp,
-    weeklyXp: 0, // not tracked by the backend yet
+    weeklyXp: p.weeklyXp ?? 0,
     streak: p.streak,
-    league: leagueFor(p.xp),
+    league: p.leagueName ?? DEFAULT_LEAGUE,
     online: online ? "online" : "offline",
     lastSeen: online ? "hozir" : relTime(seen),
     role: p.role === "bot" ? "student" : p.role,
@@ -126,7 +132,7 @@ function sessionToUser(s: PlayerSummary, xp: number, streak: number): MockUser {
   ratings.math = emptyRating(s.rating, s.rd);
   return {
     id: s.id, username: s.username, name: s.name, avatarColor: s.avatarColor, region: s.region ?? "", school: "",
-    joined: "", ratings, xp, weeklyXp: 0, streak, league: leagueFor(xp), online: "online", lastSeen: "hozir", role: "student", isMe: true,
+    joined: "", ratings, xp, weeklyXp: 0, streak, league: DEFAULT_LEAGUE, online: "online", lastSeen: "hozir", role: "student", isMe: true,
   };
 }
 
@@ -186,7 +192,7 @@ export function useDuelHistoryServer(limit?: number): DuelRecord[] {
 
 export function useLeaderboardServer(subjectId: string, scope: LeaderboardScope, region?: string): LeaderboardRow[] {
   const me = useMeServer();
-  const serverScope = scope === "weekly" ? "all" : scope; // weekly growth isn't tracked by the backend yet
+  const serverScope = scope; // "weekly" = rating growth since this league week's start (server-side)
   const reg = scope === "region" ? region || me.region : "";
   const qs = new URLSearchParams({ subject: subjectId, mode: DISPLAY_MODE, scope: serverScope, limit: "50" });
   if (reg) qs.set("region", reg);
@@ -206,9 +212,9 @@ export function useLeaderboardServer(subjectId: string, scope: LeaderboardScope,
           ? me
           : {
               id: r.id, username: r.username, name: r.name, avatarColor: r.avatarColor, region: r.region ?? "", school: "", joined: "",
-              ratings, xp: 0, weeklyXp: 0, streak: 0, league: leagueFor(0), online: "offline", lastSeen: "", role: "student",
+              ratings, xp: 0, weeklyXp: 0, streak: 0, league: DEFAULT_LEAGUE, online: "offline", lastSeen: "", role: "student",
             };
-        return { user, rating: r.rating, games: r.games, growth: 0, provisional: false, rank: r.rank };
+        return { user, rating: r.rating, games: r.games, growth: r.growth ?? 0, provisional: false, rank: r.rank };
       }),
     [data, me, subjectId],
   );

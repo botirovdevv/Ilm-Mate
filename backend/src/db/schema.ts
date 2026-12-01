@@ -25,6 +25,8 @@ export const users = pgTable("users", {
   birthYear: integer("birth_year"),
   xp: integer("xp").notNull().default(0),
   streak: integer("streak").notNull().default(0),
+  /** Weekly XP league tier (PRD §8.3): 0 = Bronza … 9 = Olmos (src/leagues/leagues.ts). Changed only by the week-end job. */
+  leagueTier: integer("league_tier").notNull().default(0),
   // Linked login identities (PRD §2.2). Private: never return these from public endpoints (see publicUser()).
   telegramId: text("telegram_id").unique(),
   googleSub: text("google_sub").unique(),
@@ -245,6 +247,8 @@ export const dailySeats = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     /** Ran out of time without opening a single question (forfeit). */
     forfeited: boolean("forfeited").notNull().default(false),
+    /** Last "remind" sent to this seat's player by the opponent (rate limit: once per DAILY_REMIND_HOURS). */
+    remindedAt: timestamp("reminded_at", { withTimezone: true }),
   },
   (t) => [primaryKey({ columns: [t.duelId, t.seat] }), index("daily_seats_user_idx").on(t.userId), index("daily_seats_deadline_idx").on(t.deadline)],
 );
@@ -298,4 +302,45 @@ export const notifications = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
+);
+
+/**
+ * Weekly XP league groups (PRD §8.3): up to LEAGUE_GROUP_SIZE players of one tier in one ISO week
+ * (Asia/Tashkent boundary). `size` is the member counter used to fill groups atomically. The week-end job
+ * closes a group once `endsAt` has passed: ranks members, promotes / demotes and sets `closedAt`.
+ */
+export const leagueGroups = pgTable(
+  "league_groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    week: text("week").notNull(), // ISO week key, e.g. "2026-W49"
+    tier: integer("tier").notNull(),
+    size: integer("size").notNull().default(0),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("league_groups_week_idx").on(t.week, t.tier), index("league_groups_open_idx").on(t.closedAt, t.endsAt)],
+);
+
+/**
+ * One row per (week, user) once the user earns XP that week: their group, weekly XP and the per-day
+ * counter for the daily cap (`day` = Tashkent date of `dayXp`). Final rank / result are set at week end.
+ */
+export const leagueMembers = pgTable(
+  "league_members",
+  {
+    week: text("week").notNull(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    groupId: uuid("group_id").notNull().references(() => leagueGroups.id, { onDelete: "cascade" }),
+    tier: integer("tier").notNull(),
+    xp: integer("xp").notNull().default(0),
+    day: text("day").notNull(),
+    dayXp: integer("day_xp").notNull().default(0),
+    /** Last time XP was added (ties at week end go to whoever got there first). */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finalRank: integer("final_rank"),
+    result: text("result", { enum: ["promoted", "demoted", "stayed"] }),
+  },
+  (t) => [primaryKey({ columns: [t.week, t.userId] }), index("league_members_group_idx").on(t.groupId, t.xp), index("league_members_user_idx").on(t.userId, t.week)],
 );

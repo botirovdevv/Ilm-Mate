@@ -13,6 +13,9 @@ import { toFull } from "../realtime/data.js";
 import { challengeInfo, createChallenge, findChallenge, statusOf } from "../realtime/challenges.js";
 import { PROVISIONAL_RD } from "../rating/glicko.js";
 import { dailyRouter } from "./daily.js";
+import { leagues } from "./leagues.js";
+import { tierName, weeklyXp } from "../leagues/leagues.js";
+import { weekOf } from "../leagues/week.js";
 
 export const api = Router();
 const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
@@ -47,7 +50,7 @@ async function profile(userId: string, self = false) {
     peak: Math.round(r.peak),
     history: history.filter((h) => h.subjectId === r.subjectId && h.mode === r.mode).slice(-30).map((h) => Math.round(h.rating)),
   }));
-  return { ...(self ? selfUser(user) : publicUser(user)), ratings };
+  return { ...(self ? selfUser(user) : publicUser(user)), weeklyXp: await weeklyXp(userId), leagueName: tierName(user.leagueTier), ratings };
 }
 
 api.get(
@@ -157,7 +160,7 @@ api.get(
   authOptional,
   wrap(async (req, res) => {
     const q = z
-      .object({ subject: z.enum(SUBJECTS).default("math"), mode: z.enum(["bullet", "blitz", "rapid", "daily"]).default("blitz"), scope: z.enum(["all", "region", "friends"]).default("all"), region: z.string().optional(), limit: z.coerce.number().max(100).default(50) })
+      .object({ subject: z.enum(SUBJECTS).default("math"), mode: z.enum(["bullet", "blitz", "rapid", "daily"]).default("blitz"), scope: z.enum(["all", "region", "friends", "weekly"]).default("all"), region: z.string().optional(), limit: z.coerce.number().max(100).default(50) })
       .parse(req.query);
     const conds = [eq(schema.ratings.subjectId, q.subject), eq(schema.ratings.mode, q.mode), sql`${schema.ratings.rd} <= ${PROVISIONAL_RD}`, sql`${schema.users.role} <> 'bot'`];
     if (q.scope === "region" && q.region) conds.push(eq(schema.users.region, q.region));
@@ -165,14 +168,25 @@ api.get(
       const f = await friendIds(req.user.id);
       conds.push(inArray(schema.users.id, [req.user.id, ...f]));
     }
+    // Weekly growth = rating now − rating before the first rated game of this league week (Tashkent Monday).
+    // Only players with a rated game this week are listed (scope "weekly"); other scopes report it too.
+    const weekStart = weekOf(new Date()).start.toISOString();
+    const startRating = sql<number | null>`(
+      select dp.rating_before from ${schema.ratingHistory} h
+      join ${schema.duelPlayers} dp on dp.duel_id = h.duel_id and dp.user_id = h.user_id
+      where h.user_id = ${schema.ratings.userId} and h.subject_id = ${schema.ratings.subjectId} and h.mode = ${schema.ratings.mode}
+        and h.created_at >= ${weekStart}::timestamptz
+      order by h.created_at asc limit 1)`;
+    const growth = sql<number>`coalesce(${schema.ratings.rating} - ${startRating}, 0)`;
+    if (q.scope === "weekly") conds.push(sql`${startRating} is not null`);
     const rows = await db
-      .select({ id: schema.users.id, username: schema.users.username, name: schema.users.name, avatarColor: schema.users.avatarColor, region: schema.users.region, rating: schema.ratings.rating, games: schema.ratings.games })
+      .select({ id: schema.users.id, username: schema.users.username, name: schema.users.name, avatarColor: schema.users.avatarColor, region: schema.users.region, rating: schema.ratings.rating, games: schema.ratings.games, growth })
       .from(schema.ratings)
       .innerJoin(schema.users, eq(schema.users.id, schema.ratings.userId))
       .where(and(...conds))
-      .orderBy(desc(schema.ratings.rating))
+      .orderBy(q.scope === "weekly" ? desc(growth) : desc(schema.ratings.rating), desc(schema.ratings.rating))
       .limit(q.limit);
-    res.json(rows.map((r, i) => ({ rank: i + 1, ...r, rating: Math.round(r.rating) })));
+    res.json(rows.map((r, i) => ({ rank: i + 1, ...r, rating: Math.round(r.rating), growth: Math.round(Number(r.growth)) })));
   }),
 );
 
@@ -282,3 +296,6 @@ api.delete(
 
 // ---------- Daily (async) duels — see routes/daily.ts, src/daily/daily.ts ----------
 api.use("/daily", dailyRouter(duelRecord));
+
+// ---------- Weekly XP leagues (PRD §8.3): routes/leagues.ts ----------
+api.use("/leagues", leagues);
