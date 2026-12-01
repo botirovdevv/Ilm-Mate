@@ -8,7 +8,7 @@ Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 3. Before pushing: `pnpm typecheck` and the contract diff from `CLAUDE.md` rule 2.
 4. Pick the next task from **Not done yet** below. The core chain (duel → result → review) is already working end to end.
 
-**Suggested next task:** replace the frontend mock hooks in `frontend/src/lib/api/index.ts` (profile, home, leaderboard) with `fetch` calls via `apiGet` from `frontend/src/lib/backend.ts`. Keep the hook names. The REST endpoints already exist. This also fixes the header rating (see "Known gap" at the end).
+**Suggested next task:** friends on the real API (`useFriends`, `sendFriendRequest`, … in `frontend/src/lib/api/index.ts` → `/api/friends*`), then review comments and reports. Follow the pattern in `frontend/src/lib/api/server.ts`.
 
 ## Done and verified
 - PostgreSQL schema (11 tables) + idempotent seed: 34 questions (4 subjects), 12 demo users, 4 bot users, ratings for every subject × mode.
@@ -29,7 +29,8 @@ Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoi
    - Add a frontend auth step: call `POST /api/auth/dev-login`, store `token` + user (e.g. extend `frontend/src/lib/stores/session-store.ts`).
    - `frontend/src/app/[locale]/duel/live/page.tsx` sends `queue.join`; add `vsBot: true` when the URL has `bot=1`.
    - Result/Review read `getDuelRecord()` from localStorage (`frontend/src/lib/realtime/duel-records.ts`); in real mode fetch `GET /api/duels/:id` instead.
-   - Profile/leaderboard/home read mock hooks in `frontend/src/lib/api/index.ts`; swap their implementations for `fetch` calls to the endpoints above (keep hook names so screens don't change).
+   - ~~Profile/leaderboard/home hooks~~ done (see progress below). Still mock: friends, messages, comments, reports, notebooks, rooms, etc.
+   - Backend gaps the UI shows as zeros: weekly XP / weekly rating growth (leaderboard "Haftalik" tab falls back to all-time order), leagues, online presence.
 2. **Real login** (PRD §2.2): Telegram Login Widget, phone OTP, Google → issue the same JWT.
 3. **Persistence of the rest of the product** (currently only in the frontend mock DB): messages, notebooks (+ file upload, pgvector RAG per PRD §6.7), rooms (+ LiveKit), communities, leagues/XP weeks, tournaments, notifications, teacher classes/assignments, moderation queue.
 4. **Scale-out**: matchmaker queue and `activeDuels` are in-memory → move to Redis if running more than one instance.
@@ -48,6 +49,8 @@ Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 - Result/Review use `fetchDuelRecord()` → local record or `GET /api/duels/:id`.
 - Enable real mode: `frontend/.env.local` = `NEXT_PUBLIC_USE_MOCK=0`, `NEXT_PUBLIC_SOCKET_URL=http://localhost:4000`, `NEXT_PUBLIC_API_URL=http://localhost:4000/api`, then restart `pnpm dev`.
 - Verified in a browser end-to-end (2026-12-01, headless Chrome at 390px): `/uz/duel/live?subject=math&mode=blitz&rated=0&bot=1` → dev-login → bot match (bot_madina) → 7 questions → result → review. Result/Review load from `GET /api/duels/:id` (also in a fresh browser with no local record). Duel stored unrated with 14 answers. No console errors or failed requests.
-- Known gap: the header rating comes from the mock session store (1386) until the first `duel.end`; the server rating (e.g. 1368) is not loaded on login. Fixing it belongs with the "profile/home → real API" task.
+- ~~Known gap: header rating from mock session store~~ fixed: on app start (real mode) `AppProviders` prefetches `GET /api/me`, which copies the server math/blitz rating, name, xp and streak into the session store.
 - `/d/[code]` "Qabul qilish" currently starts a bot game (friend link matching is not implemented on the backend).
-- Profile/home/leaderboard still use the mock hooks in `frontend/src/lib/api/index.ts`.
+- Profile/home/leaderboard use the real API (2026-12-01): `frontend/src/lib/api/server.ts` has `useMeServer`, `useUserServer`, `useDuelHistoryServer`, `useLeaderboardServer` (TanStack Query + `apiGet`), mapping `/me`, `/users/:username`, `/users/:username/duels`, `/leaderboard` to the existing `MockUser` / `DuelRecord` shapes. `lib/api/index.ts` picks server or mock implementations once at module load (`USE_BACKEND`), so hook names and screens are unchanged and `NEXT_PUBLIC_USE_MOCK=1` behaves as before. Ratings shown are the **blitz** mode (`DISPLAY_MODE`). Concurrent first-load requests share one dev-login.
+- Verified (headless Chrome, 390px, fresh profile): `/uz/home`, `/uz/profile/me`, `/uz/profile/jahongir80`, `/uz/leaderboard` render server data (header 1412 = server math/blitz for aziz_dtm), one dev-login, no console errors or failed requests. `pnpm smoke` passes.
+- Limitations: another user's profile shows only duels against you (the hook reads your history); the profile page briefly shows "Foydalanuvchi topilmadi" while `/users/:username` loads.
