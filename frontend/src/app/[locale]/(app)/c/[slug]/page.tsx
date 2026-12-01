@@ -20,6 +20,9 @@ import {
   type CommunityLeaderRow, type CommunityPost, type CommunityView,
 } from "@/lib/api";
 import { roomTypeMeta } from "@/lib/api/rooms";
+import { CAN_CREATE_TOURNAMENTS, useTournaments } from "@/lib/api/tournaments";
+import { FORMAT_ICON } from "@/components/learn/tournament-bits";
+import { CreateTournamentModal } from "@/components/learn/tournament-create";
 import { useNow } from "@/lib/api/social";
 import { cn } from "@/lib/utils";
 
@@ -539,12 +542,44 @@ function Tournaments({ c }: { c: CommunityView }) {
   const picked = rival || rivals[0]?.slug || "";
   const rivalName = rivals.find((x) => x.slug === picked)?.name;
   const cls = cn(pressKey({ tone: "plain", size: "lg", block: true }), "h-14 justify-start gap-3 px-5 text-[17px]");
+  const [creating, setCreating] = useState(false);
+  const { list: tournaments } = useTournaments({ slug: c.slug, name: c.name });
+  const shownTournaments = tournaments.filter((t) => t.status !== "cancelled").slice(0, 10);
 
   return (
     <div className="space-y-2">
+      {shownTournaments.length > 0 && (
+        <ul className="mb-2 overflow-hidden rounded-lg bg-elev">
+          {shownTournaments.map((t) => {
+            const { icon: Icon, color } = FORMAT_ICON[t.format];
+            return (
+              <li key={t.id}>
+                <Link href={`/t/${t.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+                  <Icon className="size-6 shrink-0" style={{ color }} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15px] font-bold text-fg">{t.name}</p>
+                    <p className="text-[13px] font-semibold text-fg-muted">
+                      {t.status === "live" ? "Jonli" : t.status === "upcoming" ? timeUntil(t.startsAt) : `Tugagan · ${timeAgo(t.startsAt)}`} · {t.playerCount} ishtirokchi
+                    </p>
+                  </div>
+                  <ChevronRight className="size-5 shrink-0 text-fg-faint" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {admin && CAN_CREATE_TOURNAMENTS && (
+        <button onClick={() => setCreating(true)} className={cls}>
+          <Trophy className="!size-6 text-[#f2c14e]" /> Guruh turnirini yaratish
+        </button>
+      )}
       <Link href="/tournaments" className={cls}>
         <Trophy className="!size-6 text-[#f2c14e]" /> Ichki turnirlar
       </Link>
+      {admin && CAN_CREATE_TOURNAMENTS && (
+        <CreateTournamentModal open={creating} onClose={() => setCreating(false)} community={{ slug: c.slug, name: c.name }} defaultSubject={c.subjectId} />
+      )}
       <button onClick={() => (admin ? setOpen(true) : toast("Guruh vs guruh chaqiruvini adminlar yuboradi"))} className={cls}>
         <Swords className="!size-6 text-[#e8a33d]" /> Guruh vs guruh · 5×5
       </button>

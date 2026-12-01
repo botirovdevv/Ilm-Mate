@@ -36,6 +36,8 @@ function LiveDuel() {
   // Friend link (/d/:code): the challenger waits (`host=1`), the friend accepts. Real backend only.
   const challenge = USE_BACKEND ? params.get("challenge") : null;
   const isHost = params.get("host") === "1";
+  // Tournament game (/t/:id paired me): re-sync that duel. Real backend only.
+  const tournament = USE_BACKEND ? params.get("tournament") : null;
   const [challengeError, setChallengeError] = useState<ChallengeErrorReason | null>(null);
 
   const me = useSession((s) => s.user);
@@ -67,13 +69,24 @@ function LiveDuel() {
         t.on("duel.end", (p) => {
           useDuel.getState().onEnd(p);
           useSession.getState().applyDuelResult(p.rating.after, p.xp);
-          setTimeout(() => router.replace(`/duel/${p.duelId}/result`), 900);
+          // Tournament game: back to the tournament (the next pairing happens there).
+          if (tournament) {
+            toast(p.outcome === "win" ? "G‘alaba!" : p.outcome === "draw" ? "Durang" : "Mag‘lubiyat", { description: "Turnirga qaytamiz…" });
+            setTimeout(() => router.replace(`/t/${tournament}`), 2500);
+          } else setTimeout(() => router.replace(`/duel/${p.duelId}/result`), 900);
         }),
         t.on("challenge.error", (p) => setChallengeError(p.reason)),
       ];
-      if (challenge) t.emit(isHost ? "challenge.wait" : "challenge.accept", { code: challenge });
+      let noGame: ReturnType<typeof setTimeout> | null = null;
+      if (tournament) {
+        // Re-sync the running tournament game (never the matchmaking queue); none → back to the tournament.
+        offs.push(t.on("match.found", () => noGame && clearTimeout(noGame)));
+        t.emit("tournament.watch", { tournamentId: tournament });
+        noGame = setTimeout(() => !useDuel.getState().match && router.replace(`/t/${tournament}`), 6000);
+      } else if (challenge) t.emit(isHost ? "challenge.wait" : "challenge.accept", { code: challenge });
       else t.emit("queue.join", { subjectId, mode, rated: vsBot ? false : rated, language: "uz", vsBot });
       cleanup = () => {
+        if (noGame) clearTimeout(noGame);
         offs.forEach((off) => off());
         t.disconnect();
       };

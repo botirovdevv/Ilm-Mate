@@ -1,12 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { Check, CircleHelp, Flame, Plus, Shuffle, Trophy } from "lucide-react";
+import { Check, CircleHelp, Flame, Lock, Pause, Plus, Shuffle, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { PressKey } from "@/components/game/press-key";
 import { Badge, Modal } from "@/components/kit";
 import { cn } from "@/lib/utils";
-import { toggleTournament, useTournamentRegs } from "@/lib/api";
+import { setTournamentRegistered, tournamentErrorText, type TournamentInfo } from "@/lib/api/tournaments";
 import type { DuelMode } from "@/lib/types/domain";
 
 export type TournamentFormat = "arena" | "swiss" | "knockout";
@@ -44,25 +44,44 @@ export function LivePulse({ label = "Jonli" }: { label?: string }) {
   );
 }
 
-export function RegisterButton({ id, name, size = "md", block, className }: { id: string; name: string; size?: "sm" | "md" | "lg" | "xl"; block?: boolean; className?: string }) {
-  const regs = useTournamentRegs();
-  const on = regs.includes(id);
+const BLOCK_TEXT: Record<NonNullable<TournamentInfo["joinBlock"]>, string> = {
+  closed: "Yopilgan",
+  rating_low: "Reyting past",
+  rating_high: "Reyting baland",
+  full: "To‘lgan",
+  members_only: "A’zolar uchun",
+};
+
+/** Join / leave key. Real mode: REST join / withdraw (in a live arena: pause / continue); shows why joining is blocked. */
+export function RegisterButton({ t, size = "md", block, className }: { t: TournamentInfo; size?: "sm" | "md" | "lg" | "xl"; block?: boolean; className?: string }) {
+  const [busy, setBusy] = useState(false);
+  const on = t.registered;
+  const live = t.status === "live";
+  const blocked = !on ? t.joinBlock : null;
   return (
     <PressKey
       size={size}
       block={block}
       tone={on ? "plain" : "primary"}
       className={className}
-      onClick={(e) => {
+      disabled={busy || !!blocked}
+      onClick={async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        toggleTournament(id);
-        if (on) toast(`«${name}» ro‘yxatidan chiqdingiz`);
-        else toast.success(`«${name}» — yozildingiz`);
+        setBusy(true);
+        try {
+          await setTournamentRegistered(t, !on);
+          if (on) toast(live ? `«${t.name}» — pauza` : `«${t.name}» ro‘yxatidan chiqdingiz`);
+          else toast.success(live ? `«${t.name}» — juftlash kutilmoqda` : `«${t.name}» — yozildingiz`);
+        } catch (err) {
+          toast.error(tournamentErrorText(err));
+        } finally {
+          setBusy(false);
+        }
       }}
     >
-      {on ? <Check /> : <Plus />}
-      {on ? "Yozilgansiz" : "Qo‘shilish"}
+      {blocked ? <Lock /> : on ? live ? <Pause /> : <Check /> : <Plus />}
+      {blocked ? BLOCK_TEXT[blocked] : on ? (live ? "Pauza" : "Yozilgansiz") : "Qo‘shilish"}
     </PressKey>
   );
 }

@@ -1,26 +1,40 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight, Users } from "lucide-react";
+import { ChevronRight, Plus, Users } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { Tabs, subjectName } from "@/components/kit";
+import { PressKey } from "@/components/game/press-key";
 import { NOW, timeAgo, timeUntil } from "@/lib/api";
-import { ALL_TOURNAMENTS } from "@/lib/api/learn";
+import { CAN_CREATE_TOURNAMENTS, useTournaments } from "@/lib/api/tournaments";
+import { USE_BACKEND } from "@/lib/backend";
 import { FORMAT_ICON, FormatHelp, LivePulse, MODE_LABEL, RegisterButton } from "@/components/learn/tournament-bits";
+import { CreateTournamentModal } from "@/components/learn/tournament-create";
 
 type Status = "upcoming" | "live" | "finished";
 
 /** chess.com tournaments list: rows (icon, name, time, players) + one "Qo‘shilish" key. */
 export default function TournamentsPage() {
   const [tab, setTab] = useState<Status>("upcoming");
-  const list = ALL_TOURNAMENTS.filter((t) => t.status === tab).sort((a, b) => (tab === "finished" ? b.startsAt - a.startsAt : a.startsAt - b.startsAt));
-  const count = (s: Status) => ALL_TOURNAMENTS.filter((t) => t.status === s).length;
+  const [creating, setCreating] = useState(false);
+  const { list: all } = useTournaments();
+  // Mock data is anchored to the mock clock; real tournaments to the real one.
+  const now = USE_BACKEND ? Date.now() : NOW;
+  const list = all.filter((t) => t.status === tab).sort((a, b) => (tab === "finished" ? b.startsAt - a.startsAt : a.startsAt - b.startsAt));
+  const count = (s: Status) => all.filter((t) => t.status === s).length;
 
   return (
     <div className="mx-auto max-w-[760px] space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-[24px] font-bold text-fg">Turnirlar</h1>
-        <FormatHelp />
+        <div className="flex items-center gap-1">
+          {CAN_CREATE_TOURNAMENTS && (
+            <PressKey size="md" tone="primary" onClick={() => setCreating(true)}>
+              <Plus /> Yaratish
+            </PressKey>
+          )}
+          <FormatHelp />
+        </div>
       </div>
 
       <section className="overflow-hidden rounded-lg bg-elev">
@@ -50,15 +64,15 @@ export default function TournamentsPage() {
                         {t.status === "live" ? (
                           <LivePulse />
                         ) : (
-                          <span className="truncate">{t.status === "upcoming" ? timeUntil(t.startsAt, NOW) : timeAgo(t.startsAt, NOW)}</span>
+                          <span className="truncate">{t.status === "upcoming" ? timeUntil(t.startsAt, now) : timeAgo(t.startsAt, now)}</span>
                         )}
-                        <span className="inline-flex items-center gap-1"><Users className="size-3.5" /><span className="tabular">{t.playerIds.length}</span></span>
+                        <span className="inline-flex items-center gap-1"><Users className="size-3.5" /><span className="tabular">{t.playerCount}</span></span>
                         <span className="hidden truncate sm:inline">{subjectName(t.subjectId)} · {MODE_LABEL[t.mode]}</span>
                       </p>
                     </div>
                   </Link>
-                  {t.status === "upcoming" ? (
-                    <RegisterButton id={t.id} name={t.name} size="lg" className="shrink-0 px-3.5 text-[14px] font-bold" />
+                  {t.status === "upcoming" || (t.status === "live" && t.format === "arena" && USE_BACKEND) ? (
+                    <RegisterButton t={t} size="lg" className="shrink-0 px-3.5 text-[14px] font-bold" />
                   ) : (
                     <Link href={`/t/${t.id}`} aria-label={t.name} className="grid size-11 shrink-0 place-items-center text-fg-faint">
                       <ChevronRight className="size-5" />
@@ -70,6 +84,7 @@ export default function TournamentsPage() {
           </ul>
         )}
       </section>
+      {CAN_CREATE_TOURNAMENTS && <CreateTournamentModal open={creating} onClose={() => setCreating(false)} />}
     </div>
   );
 }

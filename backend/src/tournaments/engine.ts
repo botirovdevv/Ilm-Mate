@@ -7,7 +7,7 @@ import { db, schema } from "../db/index.js";
 import { config } from "../config.js";
 import type { ClientToServerEvents, ServerToClientEvents, TournamentUser } from "../contract/events.js";
 import type { DuelMode } from "../contract/domain.js";
-import { Duel, isBusy, type DuelEndInfo } from "../realtime/duel.js";
+import { activeDuels, Duel, isBusy, type DuelEndInfo } from "../realtime/duel.js";
 import { emitToUser, isOnline } from "../realtime/hub.js";
 import type { Matchmaker } from "../realtime/matchmaker.js";
 import { awardXp } from "../leagues/leagues.js";
@@ -479,6 +479,12 @@ export function startTournaments(server: IO, matchmaker: Matchmaker) {
       if (typeof p?.tournamentId !== "string") return;
       const t = await db.query.tournaments.findFirst({ where: eq(T.id, p.tournamentId) }).catch(() => undefined);
       if (!t) return;
+      // The duel page of a tournament game watches too: re-sync the running game instead of queueing.
+      const live = activeDuels.get(user.id);
+      if (live?.tournament?.id === t.id) {
+        live.resync(user.id);
+        return;
+      }
       watch(socket, user.id, t.id);
       broadcast(t.id);
       if (t.status === "live" && t.format === "arena") kick(t.id);
