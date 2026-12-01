@@ -15,6 +15,7 @@ import { PROVISIONAL_RD } from "../rating/glicko.js";
 import { dailyRouter } from "./daily.js";
 import { leagues } from "./leagues.js";
 import { notebooksRouter } from "./notebooks.js";
+import { livekitWebhook, roomsRouter } from "./rooms.js";
 import { tierName, weeklyXp } from "../leagues/leagues.js";
 import { weekOf } from "../leagues/week.js";
 
@@ -303,3 +304,7 @@ api.use("/leagues", leagues);
 
 // ---------- AI Notebook (PRD §6.7): routes/notebooks.ts ----------
 api.use("/notebooks", notebooksRouter);
+
+// ---------- Study rooms + LiveKit webhook (PRD §7): routes/rooms.ts ----------
+api.use("/rooms", roomsRouter);
+api.use("/livekit/webhook", livekitWebhook);

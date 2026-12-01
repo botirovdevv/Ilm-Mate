@@ -7,7 +7,8 @@ import { Link, useRouter } from "@/i18n/navigation";
 import { PressKey, pressKey } from "@/components/game/press-key";
 import { Field, Input, Modal, Segmented, Select, SubjectDot, SubjectSelect } from "@/components/kit";
 import { ME_ID, createRoom, useRooms } from "@/lib/api";
-import { ROOM_TYPES, roomTypeMeta } from "@/lib/api/rooms";
+import { ROOM_TYPES, fmtDateTime, roomTypeMeta } from "@/lib/api/rooms";
+import { roomErrorText } from "@/lib/api/rooms-server";
 import type { RoomType } from "@/mocks/db/world";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,7 @@ export default function RoomsPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [code, setCode] = useState("");
   const [open, setOpen] = useState(false);
+  const [now] = useState(() => Date.now());
 
   const list = useMemo(() => (filter === "all" ? rooms : rooms.filter((r) => r.type === filter)), [rooms, filter]);
 
@@ -89,6 +91,7 @@ export default function RoomsPage() {
                       <span className={cn("tabular inline-flex items-center gap-1", full && "text-bad")}>
                         <Users className="size-3.5" /> {count}/{r.capacity}
                       </span>
+                      {r.scheduledAt && r.scheduledAt > now && <span className="tabular truncate">{fmtDateTime(r.scheduledAt)}</span>}
                     </span>
                   </Link>
                   <Link
@@ -121,18 +124,36 @@ function CreateRoomModal({ open, onClose, onCreated }: { open: boolean; onClose:
   const [subjectId, setSubjectId] = useState("math");
   const [capacity, setCapacity] = useState(6);
   const [visibility, setVisibility] = useState<"open" | "closed">("open");
+  const [topic, setTopic] = useState("");
+  const [startAt, setStartAt] = useState(""); // datetime-local value, empty = start now
+  const [busy, setBusy] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
     const n = name.trim();
     if (n.length < 3) {
       toast.error("Room nomi kamida 3 ta belgidan iborat bo‘lsin");
       return;
     }
-    const code = createRoom({ name: n, type, subjectId, capacity, visibility });
-    toast.success(`Room yaratildi · kod ${code}`);
-    onClose();
-    setName("");
-    onCreated(code);
+    const scheduledAt = startAt ? new Date(startAt).getTime() : null;
+    if (scheduledAt !== null && !(scheduledAt > Date.now())) {
+      toast.error("Boshlanish vaqti kelajakda bo‘lsin");
+      return;
+    }
+    if (busy) return;
+    setBusy(true);
+    try {
+      const code = await createRoom({ name: n, type, subjectId, capacity, visibility, topic: topic.trim() || undefined, scheduledAt });
+      toast.success(`Room yaratildi · kod ${code}`);
+      onClose();
+      setName("");
+      setTopic("");
+      setStartAt("");
+      onCreated(code);
+    } catch (e) {
+      toast.error(roomErrorText(e));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -142,7 +163,7 @@ function CreateRoomModal({ open, onClose, onCreated }: { open: boolean; onClose:
       title="Room yaratish"
       footer={
         <>
-          <PressKey tone="primary" size="lg" block onClick={submit}>Yaratish</PressKey>
+          <PressKey tone="primary" size="lg" block onClick={() => void submit()} disabled={busy}>Yaratish</PressKey>
         </>
       }
     >
@@ -150,7 +171,7 @@ function CreateRoomModal({ open, onClose, onCreated }: { open: boolean; onClose:
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <Field label="Nomi">
@@ -168,11 +189,17 @@ function CreateRoomModal({ open, onClose, onCreated }: { open: boolean; onClose:
             <SubjectSelect value={subjectId} onChange={setSubjectId} />
           </Field>
         </div>
+        <Field label="Mavzu (ixtiyoriy)">
+          <Input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Logarifmlar, 2-qism" maxLength={120} />
+        </Field>
+        <Field label="Boshlanish (ixtiyoriy)">
+          <Input type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} aria-label="Boshlanish vaqti" />
+        </Field>
         <Field label={`Sig‘im: ${capacity}`}>
           <input
             type="range"
             min={2}
-            max={10}
+            max={30}
             value={capacity}
             onChange={(e) => setCapacity(Number(e.target.value))}
             className="w-full accent-[var(--brand)]"

@@ -1,0 +1,21 @@
+# Local LiveKit for development / smoke tests (no Docker needed: `brew install livekit`).
+# Start it with deploy/livekit/dev.sh: reads LIVEKIT_API_KEY / LIVEKIT_API_SECRET from backend/.env and fills in the key.
+# Backend .env: LIVEKIT_URL=ws://localhost:7980; webhooks go to the backend on WEBHOOK_PORT (default 4061).
+port: 7980
+bind_addresses:
+  - 127.0.0.1
+rtc:
+  tcp_port: 7981
+  udp_port: 7982
+  # Advertise the LAN address: browsers don't use 127.0.0.1 ICE candidates.
+  use_external_ip: false
+room:
+  auto_create: true
+  empty_timeout: 60
+  departure_timeout: 10
+webhook:
+  api_key: __LIVEKIT_API_KEY__
+  urls:
+    - http://127.0.0.1:__WEBHOOK_PORT__/api/livekit/webhook
+logging:
+  level: info

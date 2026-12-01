@@ -426,3 +426,6 @@ export const notebookQuizzes = pgTable(
   },
   (t) => [index("notebook_quizzes_nb_idx").on(t.notebookId, t.createdAt)],
 );
+
+// Study rooms + LiveKit (src/db/schema-rooms.ts)
+export * from "./schema-rooms.js";

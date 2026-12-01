@@ -8,7 +8,8 @@ import { ME_ID, type MockUser } from "@/lib/api";
 import { GOAL_POOL, hashStr } from "@/lib/api/rooms";
 import { cn } from "@/lib/utils";
 
-export interface ChatMsg { id: string; from: string; text: string; system?: boolean }
+/** `author` = sender name/colour for messages from people no longer in the room (real mode). */
+export interface ChatMsg { id: string; from: string; text: string; system?: boolean; author?: { name: string; avatarColor: string } }
 export interface Goal { id: string; text: string; done: boolean }
 
 type Tab = "chat" | "members" | "goals";
@@ -91,7 +92,7 @@ function Chat({ members, messages, onSend }: { members: MockUser[]; messages: Ch
               </p>
             );
           }
-          const u = byId(m.from);
+          const u = byId(m.from) ?? m.author;
           const me = m.from === ME_ID;
           return (
             <div key={m.id} className={cn("flex items-start gap-2", me && "flex-row-reverse")}>
