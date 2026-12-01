@@ -16,6 +16,7 @@ import { dailyRouter } from "./daily.js";
 import { leagues } from "./leagues.js";
 import { notebooksRouter } from "./notebooks.js";
 import { communitiesRouter } from "./communities.js";
+import { livekitWebhook, roomsRouter } from "./rooms.js";
 import { tierName, weeklyXp } from "../leagues/leagues.js";
 import { weekOf } from "../leagues/week.js";
 
@@ -307,3 +308,6 @@ api.use("/notebooks", notebooksRouter);
 
 // ---------- Communities (PRD §5.6): routes/communities.ts ----------
 api.use("/communities", communitiesRouter);
+// ---------- Study rooms + LiveKit webhook (PRD §7): routes/rooms.ts ----------
+api.use("/rooms", roomsRouter);
+api.use("/livekit/webhook", livekitWebhook);

@@ -1,0 +1,14 @@
+# LiveKit server for Ilm-Mate rooms. Runs on the VM from /srv/ilm-mate-livekit (outside the repo checkout,
+# so pulls in /srv/ilm-mate never touch the rendered config / .env). See backend/HANDOFF.md "LiveKit".
+#   cd /srv/ilm-mate-livekit && ./render.sh && docker compose up -d
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    container_name: ilm-mate-livekit
+    restart: unless-stopped
+    # Host networking: WebRTC needs the real UDP/TCP ports (no Docker NAT).
+    network_mode: host
+    command: --config /etc/livekit.yaml
+    env_file: .env # LIVEKIT_API_KEY, LIVEKIT_API_SECRET, LIVEKIT_KEYS="<key>: <secret>"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro

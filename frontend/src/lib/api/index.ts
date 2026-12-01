@@ -37,6 +37,7 @@ import {
 } from "./notebook-server";
 import { extractPdfText, groundedAnswer, MAX_SOURCE_CHARS, useDbHydrated, type AnswerPart, type PromptKind } from "./notebook";
 import type { NotebookUsage } from "@/lib/types/events";
+import { createRoomServer, useRoomsServer } from "./rooms-server";
 
 /** Mock users, plus (real mode) users the social layer has loaded from the server (friends, chat peers). */
 export const userById = (id: string): MockUser | undefined => knownUser(id) ?? mockUserById(id);
@@ -414,15 +415,23 @@ async function generateQuizMock(nbId: string, count: number): Promise<string> {
 }
 
 // ---------- Rooms ----------
-export function useRooms() {
+// Real mode: list + create via /api/rooms (./rooms-server.ts); the live room screen uses components/room/server-room.tsx.
+export const useRooms: () => Room[] = USE_BACKEND ? useRoomsServer : useRoomsMock;
+function useRoomsMock() {
   return useDb((s) => s.rooms);
 }
 export function useRoom(code: string) {
   return useDb((s) => s.rooms.find((r) => r.code === code));
 }
-export function createRoom(input: { name: string; type: RoomType; subjectId: string; capacity: number; visibility: "open" | "closed" }): string {
+export type CreateRoomInput = {
+  name: string; type: RoomType; subjectId: string; capacity: number; visibility: "open" | "closed"; topic?: string; scheduledAt?: number | null;
+};
+/** Creates a room; resolves to its code. */
+export const createRoom: (input: CreateRoomInput) => Promise<string> = USE_BACKEND ? createRoomServer : createRoomMock;
+async function createRoomMock(input: CreateRoomInput): Promise<string> {
   const code = Math.random().toString(36).slice(2, 8).toUpperCase();
-  const room: Room = { ...input, code, memberIds: [ME_ID], hostId: ME_ID };
+  const { name, type, subjectId, capacity, visibility, scheduledAt } = input; // the mock Room has no topic
+  const room: Room = { name, type, subjectId, capacity, visibility, code, memberIds: [ME_ID], hostId: ME_ID, ...(scheduledAt ? { scheduledAt } : {}) };
   db().set((s) => ({ rooms: [room, ...s.rooms] }));
   return code;
 }

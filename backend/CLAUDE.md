@@ -9,6 +9,7 @@ Spec: the team PRD (sections referenced as "PRD §x.y" in code comments). Fronte
 - PostgreSQL + Drizzle ORM (`src/db/schema.ts`), migrations via `drizzle-kit push`
 - Glicko-2 ratings (`glicko2` package) — `src/rating/glicko.ts`
 - AI via OpenAI Chat Completions + Embeddings (`src/ai/openai.ts`); without `OPENAI_API_KEY` every AI call returns a deterministic fallback
+- Study rooms: audio/video on self-hosted **LiveKit** (`livekit-server-sdk`: tokens, RoomService, webhooks); rooms + chat work without it
 - AI Notebook: uploads on local disk (`UPLOAD_DIR`, multer), text via `pdfjs-dist` (legacy build, Node 20 OK) / `mammoth` (DOCX), chunks + embeddings in Postgres with **pgvector**
 - Package manager: **pnpm**
 
@@ -30,6 +31,8 @@ pnpm smoke:leagues          # e2e: daily-duel notifications + remind, weekly XP,
 pnpm smoke:notebooks        # e2e: notebook CRUD, PDF/TXT/DOCX/text uploads, type/size/quota limits, ask with citations, quiz, catalog/copy, delete
 pnpm smoke:communities      # e2e: communities: create/join/leave, closed + join requests, feed (posts, @mentions, reactions, comments),
                             #   duel posts, leaderboard, roles, kick/ban, group-vs-group, notifications
+pnpm smoke:rooms            # e2e: rooms create/list/join/capacity, LiveKit token grants (validated by a running LiveKit), real media join
+                            #   via the `lk` CLI + webhooks (live count), chat, moderation, close. Needs LiveKit: ../deploy/livekit/dev.sh
 ```
 All smoke scripts take `BASE_URL=http://localhost:<port>`.
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
@@ -79,12 +82,18 @@ src/
                         feed (posts, comments, reactions, @mentions, duel posts), member leaderboard, group-vs-group
   routes/communities.ts /api/communities REST (mounted from api.ts); CommunityError → status + `{ error }`
   db/extensions.ts      CREATE EXTENSION vector (run by `pnpm db:push`)
+  db/schema-rooms.ts    rooms, room_members, room_messages (re-exported from schema.ts)
+  rooms/rooms.ts        rooms: list/create/join (capacity under a row lock)/leave/close, roles + moderation, chat, `room.updated`
+                        broadcast (per viewer), LiveKit webhook → live presence
+  rooms/livekit.ts      LiveKit: access token with grants per role, RoomService (kick/mute/close), webhook receiver; off when env empty
+  routes/rooms.ts       /api/rooms REST + /api/livekit/webhook (raw body, signature checked)
 scripts/smoke-duel.ts   end-to-end duel test
 scripts/test-auth.ts    auth tests
 scripts/smoke-social.ts friend link duel + rematch (human and bot) + error cases  (pnpm smoke:social)
 scripts/smoke-daily.ts  daily duels: full play, per-question timeout, late answer, expiry job, forfeit/decline/resign, random seek, bot (pnpm smoke:daily)
 scripts/smoke-messages.ts social layer between two users (pnpm smoke:messages)
 scripts/smoke-leagues.ts  daily-duel notifications/remind, weekly XP + cap, weekly leaderboard, week rollover (pnpm smoke:leagues)
+scripts/smoke-rooms.ts  study rooms + LiveKit end to end (pnpm smoke:rooms)
 scripts/smoke-notebooks.ts AI Notebook end to end (pnpm smoke:notebooks); scripts/make-pdf.ts = tiny PDF writer for tests
 scripts/smoke-communities.ts communities end to end (pnpm smoke:communities)
 ```
@@ -194,6 +203,19 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | GET | /communities/:slug/battles | opt | CommunityBattle[] (sent + received, `incoming`) |
 | POST | /communities/:slug/battles | ✓ | admin: `{ rival: slug, subjectId? }` → 201; rival's admins notified; 409 `already_pending` (one per pair) |
 | POST | /communities/:slug/battles/:id/accept\|decline\|cancel | ✓ | rival admin accepts/declines (challenger's admins notified; accept posts an announcement to both feeds), challenger admin cancels; 409 `not_pending` |
+| GET | /rooms/config | ✓ | RoomsConfig `{ livekit, url }` — media off (rooms + chat only) when LIVEKIT_* is empty |
+| GET | /rooms?scope=all\|mine | ✓ | RoomInfo[]: public open rooms + rooms I'm in (incl. private), busiest first; empty public rooms older than 6 h are hidden |
+| POST | /rooms | ✓ | `{ name, type: focus\|lesson\|quiz\|coop\|free, subjectId, topic?, visibility?: public\|private, capacity? 2–50, scheduledAt? }` → 201 RoomInfo (I'm host and in the room). 429 `too_many_rooms` (10 open) |
+| GET | /rooms/:code | ✓ | RoomInfo (`:code` = 6-char code, any case, or uuid; anyone with the code) |
+| PATCH | /rooms/:code | ✓ | host/moderator: `{ name?, type?, topic?, scheduledAt? }` → RoomInfo |
+| DELETE | /rooms/:code | ✓ | host closes: everyone leaves, LiveKit room deleted |
+| POST | /rooms/:code/join | ✓ | → RoomInfo. 410 `closed`, 403 `kicked`, 409 `room_full` (+capacity). Private rooms: the code is the invite |
+| POST | /rooms/:code/leave | ✓ | `{ ok }` (also removes me from the LiveKit call) |
+| POST | /rooms/:code/token | ✓ | RoomTokenResponse `{ url, token, identity, role, canPublishSources, expiresAt }` (2 h). Grants: host/moderator roomAdmin + mic/camera/screen share; member mic + camera (lesson: mic only). 503 `livekit_disabled`, 403 `not_member`, 409 `not_started` (+startsAt; members before `scheduledAt`), 410 `closed` |
+| POST | /rooms/:code/members/:userId | ✓ | `{ action: promote\|demote\|kick\|mute }`: promote/demote host only; kick/mute host or moderator (not on the host / other moderators). Kick = banned from rejoining + `room.kicked`; mute = LiveKit mutes their mic (409 `not_live`) |
+| GET | /rooms/:code/messages?before=&limit= | ✓ | members in the room: `{ messages: RoomMessage[] (oldest → newest), hasMore }` |
+| POST | /rooms/:code/messages | ✓ | members: `{ text }` (1–1000) → 201 RoomMessage + `room.message` to everyone in the room; 10 per 10 s (429) |
+| POST | /livekit/webhook | sig | LiveKit server → us (Authorization = LiveKit JWT with the body sha256; 401 otherwise). participant_joined → live + back in the room; participant_left → left; connection_aborted → not live |
 
 DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
 
@@ -224,5 +246,7 @@ See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, r
 Rematch: either player sends `rematch.request {duelId}` within 2 min of `duel.end`; the other gets `rematch.offered`; `rematch.accept` (or both requesting) starts a new duel with the same subject/mode/rated and sends `match.found` to both. Vs a bot the bot accepts immediately. `rematch.declined.reason`: declined / expired / unavailable (opponent offline, busy, or rematch already played).
 Social (server → client, sent to every tab of the user): `message.new` (ChatMessage, to both sender and recipient), `message.read` (`{ conversationId, readerId, peerId, at }`), `notification.new` (AppNotification). Sending is REST only. `:peer` in social routes accepts a user id or a username.
 Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at the end of a live duel; daily results are always unread), `daily_turn` (→ `/daily-duels`: challenged / opponent joined / opponent finished / reminder), `league` (→ `/league`: week-end promoted / demoted / stayed), `community` (→ `/c/:slug`: join request / accepted / mention / comment / role / 5×5).
+Rooms (server → client, to each member in the room, own perspective): `room.updated` (RoomInfo: members, roles, live presence, settings), `room.message` (RoomMessage), `room.kicked` (`{ roomId, code }` to the removed user). Join/leave/chat are REST.
+Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at the end of a live duel; daily results are always unread), `daily_turn` (→ `/daily-duels`: challenged / opponent joined / opponent finished / reminder), `league` (→ `/league`: week-end promoted / demoted / stayed).
 
 Friend link: creator `POST /challenges`, then sends `challenge.wait {code}` from the duel page; the friend sends `challenge.accept {code}` → one duel (source `link`). The code is claimed atomically (single use). `challenge.error.reason`: not_found, expired, used, cancelled, own, not_owner, host_offline (creator isn't waiting), busy. Both events re-sync instead if the user already has a live duel.

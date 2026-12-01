@@ -50,6 +50,13 @@ const Env = z.object({
   NOTEBOOK_MAX_SOURCES: z.coerce.number().int().positive().default(50),
   /** OpenAI embeddings model (1536 dimensions = the `notebook_chunks.embedding` column size). */
   OPENAI_EMBED_MODEL: z.string().default("text-embedding-3-small"),
+  // ---- Study rooms: LiveKit audio/video (src/rooms/livekit.ts). Rooms + chat work without it; media is off. ----
+  /** Public signaling URL given to browsers, e.g. wss://livekit.usm0n.uz (dev: ws://localhost:7880). */
+  LIVEKIT_URL: z.string().optional().default(""),
+  LIVEKIT_API_KEY: z.string().optional().default(""),
+  LIVEKIT_API_SECRET: z.string().optional().default(""),
+  /** Server API URL (RoomService) when it differs from LIVEKIT_URL, e.g. http://127.0.0.1:7880 on the same host. */
+  LIVEKIT_API_URL: z.string().optional().default(""),
 });
 
 export const config = Env.parse(process.env);

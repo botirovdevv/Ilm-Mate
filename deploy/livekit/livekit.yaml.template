@@ -1,0 +1,30 @@
+# LiveKit SFU for Ilm-Mate rooms (production). Rendered to livekit.yaml by render.sh
+# (substitutes __LIVEKIT_API_KEY__ from .env); the key/secret pair itself comes from the
+# LIVEKIT_KEYS env var (.env, mode 600, not committed).
+#
+# Signaling (HTTP/WebSocket) on 7880 is NOT opened in the firewall: it is reached only through the
+# Cloudflare Tunnel (wss://livekit.usm0n.uz -> http://localhost:7880). Media cannot go through the tunnel:
+# UDP 7882 (ICE/UDP mux) and TCP 7881 (ICE/TCP fallback) are open in the Oracle VCN security list and iptables.
+port: 7880
+rtc:
+  tcp_port: 7881
+  # One UDP port for all media (UDP mux) instead of a port range.
+  udp_port: 7882
+  # Advertise the VM's public IP (discovered via STUN); the VM itself only has a private VCN address.
+  use_external_ip: true
+  # Only the VCN address (skip Docker bridges 172.x, which would otherwise get ICE candidates too).
+  ips:
+    includes:
+      - 10.0.0.0/8
+room:
+  auto_create: true
+  empty_timeout: 300
+  departure_timeout: 20
+  max_participants: 50
+webhook:
+  # Must be one of the configured keys; signs each request (Authorization: JWT with the body's sha256).
+  api_key: __LIVEKIT_API_KEY__
+  urls:
+    - http://127.0.0.1:4010/api/livekit/webhook
+logging:
+  level: info

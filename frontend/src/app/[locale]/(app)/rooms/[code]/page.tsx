@@ -14,10 +14,19 @@ import { SidePanel, type ChatMsg } from "@/components/room/side-panel";
 import { ME_ID, USERS, filterProfanity, useMe, useRoom, userById, type MockUser } from "@/lib/api";
 import { CHAT_LINES, ROOM_TYPES, TODAY_ROOM_MINUTES, hashStr, roomTypeMeta, useDbHydrated } from "@/lib/api/rooms";
 import type { Room, RoomType } from "@/mocks/db/world";
+import { USE_BACKEND } from "@/lib/backend";
+import { ServerRoom } from "@/components/room/server-room";
 
 export default function RoomPage({ params }: { params: Promise<{ code: string }> }) {
   const { code } = use(params);
-  const room = useRoom(decodeURIComponent(code).toUpperCase());
+  const upper = decodeURIComponent(code).toUpperCase();
+  // Real mode: rooms, chat and members come from the backend, audio/video from LiveKit.
+  if (USE_BACKEND) return <ServerRoom key={upper} code={upper} />;
+  return <MockRoomPage code={upper} />;
+}
+
+function MockRoomPage({ code }: { code: string }) {
+  const room = useRoom(code);
   const hydrated = useDbHydrated();
 
   if (!room) {

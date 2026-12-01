@@ -563,6 +563,109 @@ export interface CommunityBattle {
   createdAt: number;
 }
 
+// ---------- Study rooms (PRD §7) — REST /api/rooms, media on LiveKit ----------
+// Join/leave/chat/moderation are REST. The server pushes `room.updated` (RoomInfo from the receiver's view) to every
+// member in the room whenever members, roles, live (LiveKit) presence or room settings change, `room.message` for
+// chat, and `room.kicked` to a removed member. Media: POST /rooms/:code/token → LiveKit JWT (grants per role).
+
+export type RoomType = "focus" | "lesson" | "quiz" | "coop" | "free";
+export type RoomVisibility = "public" | "private";
+export type RoomRole = "host" | "moderator" | "member";
+/** scheduled = has a future start time; open = can be joined; closed = closed by the host. */
+export type RoomStatus = "scheduled" | "open" | "closed";
+export type RoomMediaSource = "camera" | "microphone" | "screen_share" | "screen_share_audio";
+
+export interface RoomUser {
+  id: string;
+  username: string;
+  name: string;
+  avatarColor: string;
+}
+
+export interface RoomMemberInfo extends RoomUser {
+  role: RoomRole;
+  /** Connected to the LiveKit call right now. */
+  live: boolean;
+  /** Epoch ms. */
+  joinedAt: number;
+}
+
+export interface RoomInfo {
+  id: string;
+  /** 6-char code, used in `/rooms/:code` and to join private rooms. */
+  code: string;
+  name: string;
+  type: RoomType;
+  subjectId: string;
+  topic: string | null;
+  visibility: RoomVisibility;
+  capacity: number;
+  /** Epoch ms or null. */
+  scheduledAt: number | null;
+  status: RoomStatus;
+  host: RoomUser;
+  /** Members currently in the room (host first, then moderators, then by join time). */
+  members: RoomMemberInfo[];
+  memberCount: number;
+  /** Members connected to audio/video. */
+  liveCount: number;
+  /** My role while I am in the room; null when I am not in it. */
+  myRole: RoomRole | null;
+  createdAt: number;
+}
+
+/** POST /rooms */
+export interface RoomCreatePayload {
+  name: string;
+  type: RoomType;
+  subjectId: string;
+  topic?: string;
+  visibility?: RoomVisibility;
+  /** 2–50, default 10. */
+  capacity?: number;
+  /** Epoch ms; optional future start. */
+  scheduledAt?: number | null;
+}
+
+/** POST /rooms/:code/members/:userId — promote/demote: host only; kick/mute: host or moderator (not on host/moderators). */
+export interface RoomModeratePayload {
+  action: "promote" | "demote" | "kick" | "mute";
+}
+
+export interface RoomMessage {
+  id: string;
+  roomId: string;
+  code: string;
+  from: RoomUser;
+  text: string;
+  /** Epoch ms. */
+  at: number;
+}
+
+/** POST /rooms/:code/token */
+export interface RoomTokenResponse {
+  /** LiveKit signaling URL (wss://…). */
+  url: string;
+  token: string;
+  /** LiveKit participant identity = user id. */
+  identity: string;
+  role: RoomRole;
+  canPublishSources: RoomMediaSource[];
+  /** Epoch ms. */
+  expiresAt: number;
+}
+
+/** GET /rooms/config — media is off (rooms + chat only) when `livekit` is false. */
+export interface RoomsConfig {
+  livekit: boolean;
+  url: string | null;
+}
+
+export interface RoomKickedPayload {
+  roomId: string;
+  code: string;
+}
+
 export interface ServerToClientEvents {
   "match.found": (p: MatchFoundPayload) => void;
   "duel.countdown": (p: CountdownPayload) => void;
@@ -579,6 +682,9 @@ export interface ServerToClientEvents {
   "message.new": (p: ChatMessage) => void;
   "message.read": (p: MessagesReadPayload) => void;
   "notification.new": (p: AppNotification) => void;
+  "room.updated": (p: RoomInfo) => void;
+  "room.message": (p: RoomMessage) => void;
+  "room.kicked": (p: RoomKickedPayload) => void;
 }
 
 export interface ClientToServerEvents {

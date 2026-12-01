@@ -520,3 +520,6 @@ export const communityBattles = pgTable(
   },
   (t) => [index("community_battles_from_idx").on(t.fromId, t.createdAt), index("community_battles_to_idx").on(t.toId, t.createdAt)],
 );
+
+// Study rooms + LiveKit (src/db/schema-rooms.ts)
+export * from "./schema-rooms.js";
