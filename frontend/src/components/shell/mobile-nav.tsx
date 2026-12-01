@@ -6,6 +6,7 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { LogoMark } from "@/components/brand/logo";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { useSession } from "@/lib/stores/session-store";
+import { useUnreadCounts } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { MOBILE_TABS, NAV_SECTIONS } from "./nav-config";
 import { isActive, sectionActive } from "./app-sidebar";
@@ -15,6 +16,7 @@ import { useCommand } from "./command-store";
 export function MobileTopBar() {
   const user = useSession((s) => s.user);
   const openCommand = useCommand((s) => s.setOpen);
+  const unread = useUnreadCounts();
   return (
     <header className="sticky top-0 z-30 flex h-12 items-center gap-2 bg-sidebar px-3 lg:hidden">
       <Link href="/home" aria-label="Ilm-Mate">
@@ -29,7 +31,7 @@ export function MobileTopBar() {
         </button>
         <Link href="/notifications" aria-label="Bildirishnomalar" className="relative grid size-9 place-items-center rounded-md text-fg-muted hover:bg-black/20">
           <Bell className="size-[18px]" />
-          <span className="absolute right-2 top-2 size-1.5 rounded-full bg-brand" />
+          {unread.notifications > 0 && <span className="absolute right-2 top-2 size-1.5 rounded-full bg-brand" />}
         </Link>
         <ThemeToggle />
       </div>

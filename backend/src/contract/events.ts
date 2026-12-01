@@ -141,6 +141,62 @@ export interface ChallengeErrorPayload {
   reason: ChallengeErrorReason;
 }
 
+// ---------- Direct messages & notifications (social layer) ----------
+// REST: GET /api/messages (conversations), GET /api/messages/:peer?before=&limit= (history, oldest → newest),
+// POST /api/messages/:peer (send), POST /api/messages/:peer/read; GET /api/notifications, POST /api/notifications/read;
+// GET /api/unread. Real-time: the server pushes `message.new` to both sides (all tabs), `message.read` when a side
+// reads a conversation, and `notification.new` for every new notification. Sending is REST only.
+
+/** Challenge carried by a `duel_invite` message: open `/d/:code` to accept. */
+export interface ChatChallenge {
+  code: string;
+  subjectId: string;
+  mode: DuelMode;
+  rated: boolean;
+  /** Epoch ms. */
+  expiresAt: number;
+}
+
+export type ChatMessageKind = "text" | "duel_invite";
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  /** Sender user id. */
+  from: string;
+  /** Recipient user id. */
+  to: string;
+  kind: ChatMessageKind;
+  text: string;
+  challenge?: ChatChallenge;
+  /** Epoch ms. */
+  at: number;
+}
+
+export interface MessagesReadPayload {
+  conversationId: string;
+  /** Who read the conversation. */
+  readerId: string;
+  /** The other side of the conversation. */
+  peerId: string;
+  /** Epoch ms of the read marker. */
+  at: number;
+}
+
+export type NotificationKind = "friend_request" | "friend_accepted" | "duel_invite" | "rematch_missed" | "duel_result";
+
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  text: string;
+  /** App path without locale, e.g. `/d/ABC123`, `/friends?tab=requests`. */
+  href: string;
+  /** Epoch ms. */
+  at: number;
+  read: boolean;
+  actor?: { id: string; username: string; name: string; avatarColor: string };
+}
+
 export interface ServerToClientEvents {
   "match.found": (p: MatchFoundPayload) => void;
   "duel.countdown": (p: CountdownPayload) => void;
@@ -154,6 +210,9 @@ export interface ServerToClientEvents {
   "rematch.offered": (p: RematchOfferedPayload) => void;
   "rematch.declined": (p: RematchDeclinedPayload) => void;
   "challenge.error": (p: ChallengeErrorPayload) => void;
+  "message.new": (p: ChatMessage) => void;
+  "message.read": (p: MessagesReadPayload) => void;
+  "notification.new": (p: AppNotification) => void;
 }
 
 export interface ClientToServerEvents {

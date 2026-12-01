@@ -12,7 +12,8 @@
     "db:seed": "tsx src/db/seed.ts",
     "smoke": "tsx scripts/smoke-duel.ts",
     "test:auth": "tsx scripts/test-auth.ts",
-    "smoke:social": "tsx scripts/smoke-social.ts"
+    "smoke:social": "tsx scripts/smoke-social.ts",
+    "smoke:messages": "tsx scripts/smoke-messages.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

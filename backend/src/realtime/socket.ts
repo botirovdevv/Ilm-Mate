@@ -8,11 +8,13 @@ import { activeDuels, userRoom } from "./duel.js";
 import { Matchmaker } from "./matchmaker.js";
 import { Rematches } from "./rematch.js";
 import { Challenges } from "./challenges.js";
+import { setHub } from "./hub.js";
 
 export function createRealtime(http: HttpServer) {
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
     cors: { origin: corsOrigins, credentials: true },
   });
+  setHub(io);
   const mm = new Matchmaker(io);
   const rematches = new Rematches(io);
   const challenges = new Challenges(io, mm);

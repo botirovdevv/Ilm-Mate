@@ -12,7 +12,7 @@ import { PlayerAvatar } from "@/components/game/player-avatar";
 import { ResultChip } from "@/components/game/rating";
 import { Modal, Toggle, SubjectDot, subjectName } from "@/components/kit";
 import { SUBJECT_TREE, subjectById } from "@/mocks/db/content";
-import { useDuelHistory, useFriends, useMe, sendMessage, USERS } from "@/lib/api";
+import { inviteToDuel, useDuelHistory, useFriends, useMe, USERS, waitingPath } from "@/lib/api";
 import { MODE_CONFIG, type DuelMode } from "@/lib/types/domain";
 import type { ChallengeInfo } from "@/lib/types/events";
 import { createChallenge, USE_BACKEND } from "@/lib/backend";
@@ -207,9 +207,20 @@ export default function PlayPage() {
                     tone="plain"
                     size="sm"
                     onClick={() => {
-                      sendMessage(u.id, `Duelga taklif: ${subject.name} · ${mode}`, "duel_invite");
                       setInvited(u.id);
-                      toast.success(`${u.name.split(" ")[0]} qabul qildi`, { action: { label: "Boshlash", onClick: start } });
+                      inviteToDuel(u.id, { subjectId, mode, rated })
+                        .then((c) => {
+                          // Real mode: the friend got a /d/:code link as a message; wait for them on the duel page.
+                          if (c) {
+                            toast.success(`${u.name.split(" ")[0]}ga taklif yuborildi`);
+                            return router.push(waitingPath(c));
+                          }
+                          toast.success(`${u.name.split(" ")[0]} qabul qildi`, { action: { label: "Boshlash", onClick: start } });
+                        })
+                        .catch(() => {
+                          setInvited(null);
+                          toast.error("Taklif yuborilmadi");
+                        });
                     }}
                   >
                     Chaqirish

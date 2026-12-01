@@ -4,6 +4,8 @@
 import { useEffect, useState } from "react";
 import { useDb } from "@/mocks/db/store";
 import { NOW, type Friendship } from "@/mocks/db/world";
+import { USE_BACKEND } from "@/lib/backend";
+import { markNotificationReadServer, restoreFriendshipServer, unblockUserServer } from "./social-server";
 
 const db = () => useDb.getState();
 
@@ -29,15 +31,18 @@ export function useMounted() {
   return m;
 }
 
-export function restoreFriendship(f: Friendship) {
+export const restoreFriendship = USE_BACKEND ? restoreFriendshipServer : restoreFriendshipMock;
+function restoreFriendshipMock(f: Friendship) {
   db().set((s) => ({ friendships: [...s.friendships.filter((x) => x.userId !== f.userId), f] }));
 }
 
-export function markNotificationRead(id: string) {
+export const markNotificationRead = USE_BACKEND ? markNotificationReadServer : markNotificationReadMock;
+function markNotificationReadMock(id: string) {
   db().set((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
 }
 
-export function unblockUser(userId: string) {
+export const unblockUser = USE_BACKEND ? unblockUserServer : unblockUserMock;
+function unblockUserMock(userId: string) {
   db().set((s) => ({ friendships: s.friendships.filter((f) => !(f.userId === userId && f.status === "blocked")) }));
 }
 

@@ -6,6 +6,7 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { Logo } from "@/components/brand/logo";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { useSession } from "@/lib/stores/session-store";
+import { useUnreadCounts } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { NAV_SECTIONS, type NavSection } from "./nav-config";
 
@@ -26,6 +27,7 @@ export function AppSidebar() {
   const pathname = usePathname();
   const user = useSession((s) => s.user);
   const openCommand = useCommand((s) => s.setOpen);
+  const unread = useUnreadCounts();
   const [open, setOpen] = useState<string | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -85,8 +87,8 @@ export function AppSidebar() {
                           >
                             <LeafIcon className="size-5" style={{ color: leaf.color }} strokeWidth={2.25} />
                             <span className="flex-1">{leaf.label}</span>
-                            {leaf.badge ? (
-                              <span className="tabular rounded bg-brand px-1.5 text-[11px] font-bold text-brand-fg">{leaf.badge}</span>
+                            {(leaf.key === "messages" ? unread.messages : leaf.badge) ? (
+                              <span className="tabular rounded bg-brand px-1.5 text-[11px] font-bold text-brand-fg">{leaf.key === "messages" ? unread.messages : leaf.badge}</span>
                             ) : null}
                           </Link>
                         );
@@ -120,8 +122,8 @@ export function AppSidebar() {
       <div className="flex items-center justify-between px-3 pb-3 pt-1">
         {[
           { href: "/friends", icon: Users, label: "Do‘stlar" },
-          { href: "/messages", icon: Mail, label: "Xabarlar" },
-          { href: "/notifications", icon: Bell, label: "Bildirishnomalar", dot: true },
+          { href: "/messages", icon: Mail, label: "Xabarlar", dot: unread.messages > 0 },
+          { href: "/notifications", icon: Bell, label: "Bildirishnomalar", dot: unread.notifications > 0 },
           { href: "/settings", icon: Settings, label: "Sozlamalar" },
         ].map(({ href, icon: Icon, label, dot }) => (
           <Link

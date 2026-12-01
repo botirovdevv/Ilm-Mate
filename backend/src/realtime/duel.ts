@@ -17,6 +17,8 @@ import type {
 import { getRating, pickQuestions, playerSummary, toPublic, type DbQuestion } from "./data.js";
 import { rateDuel } from "../rating/glicko.js";
 import { assessPlayer } from "./anticheat.js";
+import { isOnline, userRoom } from "./hub.js";
+import { notifyDuelResult } from "../social/notifications.js";
 
 type IO = Server<ClientToServerEvents, ServerToClientEvents>;
 type Seat = 0 | 1;
@@ -36,7 +38,7 @@ const REVEAL_MS = 1800;
 const GRACE_MS = 400; // network allowance after the deadline
 const DISCONNECT_ABORT_MS = 30_000;
 
-export const userRoom = (userId: string) => `user:${userId}`;
+export { userRoom };
 const expected = (a: number, b: number) => 1 / (1 + 10 ** ((b - a) / 400));
 
 /** Active duels by user id — one live duel per user (PRD §4.12). */
@@ -417,6 +419,23 @@ export class Duel {
       rematchDuelId: null,
     });
     setTimeout(() => finishedDuels.delete(this.id), REMATCH_WINDOW_MS + 5000).unref();
+    // Check presence before duel.end so "saw the result live" is judged at finish time.
+    const online = this.players.map((p) => isOnline(p.summary.id));
     for (const seat of [0, 1] as Seat[]) this.emitTo(seat, "duel.end", payload(seat));
+    for (const seat of [0, 1] as Seat[]) {
+      const me = this.players[seat];
+      if (me.isBot) continue;
+      const p = payload(seat);
+      void notifyDuelResult({
+        userId: me.summary.id,
+        opponent: this.players[(1 - seat) as Seat].summary,
+        duelId: this.id,
+        subjectId: this.subjectId,
+        mode: this.mode,
+        outcome: p.outcome,
+        delta: ratedForReal ? p.rating.delta : null,
+        seenLive: online[seat],
+      }).catch((e) => console.error("duel_result notification", e));
+    }
   }
 }
