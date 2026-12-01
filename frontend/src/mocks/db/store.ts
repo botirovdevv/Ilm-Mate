@@ -7,7 +7,7 @@ import {
   SEED_ASSIGNMENTS, SEED_COMMUNITIES, SEED_CLASSES, SEED_DAILY, SEED_FRIENDSHIPS, SEED_MISTAKES, SEED_NOTEBOOKS,
   SEED_NOTIFICATIONS, SEED_PENDING, SEED_REPORTS, SEED_ROOMS, SEED_THREADS,
   type Assignment, type DailyDuel, type Friendship, type Mistake, type Notebook, type Notification,
-  type Community, type PendingQuestion, type Report, type Room, type SchoolClass, type Thread,
+  type Community, type MockAttempt, type PendingQuestion, type Report, type Room, type SchoolClass, type Thread,
 } from "./world";
 
 /** Mock community feed post (reactions = user ids per code). */
@@ -55,6 +55,8 @@ export interface DbState {
   pending: PendingQuestion[];
   classes: SchoolClass[];
   assignments: Assignment[];
+  /** My finished attempts per assignment id (student side). */
+  myAttempts: Record<string, MockAttempt[]>;
   privacy: Record<string, string | boolean>;
   set: (fn: (s: DbState) => Partial<DbState>) => void;
   reset: () => void;
@@ -80,6 +82,7 @@ const seed = () => ({
   pending: SEED_PENDING,
   classes: SEED_CLASSES,
   assignments: SEED_ASSIGNMENTS,
+  myAttempts: {} as Record<string, MockAttempt[]>,
   privacy: { profile: "public", challenge: "everyone", friendReq: "everyone", showRating: true, league: true, dmStrangers: false },
 });
 

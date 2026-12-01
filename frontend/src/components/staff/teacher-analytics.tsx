@@ -1,50 +1,30 @@
 "use client";
 
-import { useMemo } from "react";
 import { Bar as RBar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { MathText } from "@/components/game/math-text";
-import { useAssignments } from "@/lib/api";
-import { classTopicMastery, hardestQuestions } from "@/lib/api/staff";
-import type { SchoolClass } from "@/mocks/db/world";
-import { useClassStudents } from "./teacher-students";
+import { useClassAnalytics, type ClassInfo } from "@/lib/api";
 import { Bar, masteryTone } from "./ui";
 
-export function TeacherAnalytics({ cls }: { cls: SchoolClass }) {
-  const rows = useClassStudents(cls);
-  const assignments = useAssignments();
-
-  const stats = useMemo(() => {
-    const n = rows.length || 1;
-    const avgRating = Math.round(rows.reduce((s, r) => s + r.rating, 0) / n);
-    const avgAcc = Math.round(rows.reduce((s, r) => s + r.accuracy, 0) / n);
-    const active = rows.filter((r) => r.activeThisWeek).length;
-    const mine = assignments.filter((a) => a.classId === cls.id);
-    const slots = mine.length * cls.studentIds.length;
-    const done = mine.reduce((s, a) => s + a.doneIds.filter((id) => cls.studentIds.includes(id)).length, 0);
-    return { avgRating: rows.length ? avgRating : 0, avgAcc: rows.length ? avgAcc : 0, active, donePct: slots ? Math.round((done / slots) * 100) : 0, tasks: mine.length };
-  }, [rows, assignments, cls]);
-
-  const dist = useMemo(() => {
-    const buckets = new Map<number, number>();
-    for (let b = 1000; b <= 1800; b += 100) buckets.set(b, 0);
-    for (const r of rows) {
-      const b = Math.max(1000, Math.min(1800, Math.floor(r.rating / 100) * 100));
-      buckets.set(b, (buckets.get(b) ?? 0) + 1);
-    }
-    return [...buckets].map(([b, count]) => ({ band: `${b}`, count }));
-  }, [rows]);
-
-  const hardest = useMemo(() => hardestQuestions(cls.subjectId, cls.id), [cls]);
-  const mastery = useMemo(() => classTopicMastery(cls.subjectId, cls.id), [cls]);
+export function TeacherAnalytics({ cls }: { cls: ClassInfo }) {
+  const a = useClassAnalytics(cls.id);
+  if (!a) return <p className="px-4 py-8 text-center text-[14px] text-fg-muted">Yuklanmoqda…</p>;
+  const dist = a.ratingBands.map((b) => ({ band: `${b.band}`, count: b.count }));
 
   return (
     <div className="space-y-5 px-4 pb-1">
       <div className="flex items-baseline justify-between">
         <h3 className="text-[15px] font-bold text-fg">Topshiriqlar</h3>
         <span className="tabular text-[15px] font-bold text-fg">
-          {stats.donePct}% <span className="text-[13px] font-semibold text-fg-muted">· {stats.tasks} ta</span>
+          {a.donePct}% <span className="text-[13px] font-semibold text-fg-muted">· {a.assignmentCount} ta{a.avgScore !== null && ` · o‘rtacha ${a.avgScore}%`}</span>
         </span>
       </div>
+
+      {a.weakTopics.length > 0 && (
+        <section className="rounded-md bg-bad/10 px-3 py-2.5">
+          <h3 className="text-[13px] font-bold text-bad">Zaif mavzular</h3>
+          <p className="text-[14px] text-fg">{a.weakTopics.join(", ")}</p>
+        </section>
+      )}
 
       <section>
         <h3 className="mb-2 text-[15px] font-bold text-fg">Reyting taqsimoti</h3>
@@ -68,29 +48,39 @@ export function TeacherAnalytics({ cls }: { cls: SchoolClass }) {
 
       <section>
         <h3 className="mb-1 text-[15px] font-bold text-fg">Eng qiyin savollar</h3>
-        <ul className="-mx-4">
-          {hardest.map(({ question, wrong }) => (
-            <li key={question.id} className="flex items-center gap-3 px-4 py-2.5">
-              <MathText className="line-clamp-2 min-w-0 flex-1 text-[14px] text-fg">{question.stem}</MathText>
-              <span className="tabular shrink-0 text-[15px] font-bold text-bad">{wrong}%</span>
-            </li>
-          ))}
-        </ul>
+        {a.hardest.length === 0 ? (
+          <p className="py-2 text-[14px] text-fg-muted">Hali yetarli javob yo‘q.</p>
+        ) : (
+          <ul className="-mx-4">
+            {a.hardest.map((q) => (
+              <li key={q.questionId} className="flex items-center gap-3 px-4 py-2.5">
+                <MathText className="line-clamp-2 min-w-0 flex-1 text-[14px] text-fg">{q.stem}</MathText>
+                <span className="tabular shrink-0 text-[15px] font-bold text-bad">{q.wrongPct}%</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section>
         <h3 className="mb-2 text-[15px] font-bold text-fg">Mavzular</h3>
-        <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
-          {mastery.map((t) => (
-            <div key={t.name} className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2 text-[14px]">
-                <span className="truncate font-semibold text-fg">{t.name}</span>
-                <span className="tabular shrink-0 font-bold text-fg">{t.mastery}%</span>
+        {a.topics.length === 0 ? (
+          <p className="py-2 text-[14px] text-fg-muted">Topshiriqlar yechilgach mavzular bo‘yicha aniqlik shu yerda chiqadi.</p>
+        ) : (
+          <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+            {a.topics.map((t) => (
+              <div key={t.topic} className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[14px]">
+                  <span className="truncate font-semibold text-fg">{t.topic}</span>
+                  <span className="tabular shrink-0 font-bold text-fg">
+                    {t.accuracy}% <span className="text-[12px] font-semibold text-fg-faint">· {t.answered}</span>
+                  </span>
+                </div>
+                <Bar value={t.accuracy} tone={masteryTone(t.accuracy)} className="bg-black/30" />
               </div>
-              <Bar value={t.mastery} tone={masteryTone(t.mastery)} className="bg-black/30" />
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

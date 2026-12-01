@@ -2,36 +2,56 @@
 
 import { Dropdown } from "@/components/kit/dropdown";
 
-import { useState } from "react";
-import { ChevronDown, DoorOpen, FileUp, Plus, Swords, Trophy } from "lucide-react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { ChevronDown, DoorOpen, FileUp, GraduationCap, Plus, Swords, Trash2, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { Link, useRouter } from "@/i18n/navigation";
 import { Field, Input, Modal, SubjectDot, SubjectSelect, Tabs, subjectName } from "@/components/kit";
 import { PressKey, pressKey } from "@/components/game/press-key";
-import { createClass, useAssignments, useClasses } from "@/lib/api";
-import { useDb } from "@/mocks/db/store";
-import type { SchoolClass } from "@/mocks/db/world";
-import { TeacherStudents, useClassStudents } from "@/components/staff/teacher-students";
+import { createClass, deleteClass, enableTeacher, teacherErrorText, useAssignments, useCanTeach, useClasses, useClassStudents, type ClassInfo } from "@/lib/api";
+import { TeacherStudents } from "@/components/staff/teacher-students";
 import { TeacherAssignments } from "@/components/staff/teacher-assignments";
 import { TeacherAnalytics } from "@/components/staff/teacher-analytics";
 import { cn } from "@/lib/utils";
 
 type Tab = "students" | "assignments" | "analytics" | "more";
+const TABS: Tab[] = ["students", "assignments", "analytics", "more"];
 
 export default function TeacherPage() {
+  return (
+    <Suspense fallback={<TeacherView initialClass={null} initialTab={null} />}>
+      <TeacherWithParams />
+    </Suspense>
+  );
+}
+
+/** `?c=<classId>&tab=assignments` (links from notifications). */
+function TeacherWithParams() {
+  const sp = useSearchParams();
+  const tab = sp.get("tab");
+  return <TeacherView initialClass={sp.get("c")} initialTab={TABS.includes(tab as Tab) ? (tab as Tab) : null} />;
+}
+
+function TeacherView({ initialClass, initialTab }: { initialClass: string | null; initialTab: Tab | null }) {
+  const canTeach = useCanTeach();
   const classes = useClasses();
-  const assignments = useAssignments();
-  const [selected, setSelected] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("students");
+  const [selected, setSelected] = useState<string | null>(initialClass);
+  const [tab, setTab] = useState<Tab>(initialTab ?? "students");
   const [creating, setCreating] = useState(false);
 
-  const cls = classes.find((c) => c.id === selected) ?? classes[0];
+  const cls = classes?.find((c) => c.id === selected) ?? classes?.[0];
+  const assignments = useAssignments(cls?.id);
+
+  if (canTeach === false) return <BecomeTeacher />;
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-4">
       <h1 className="text-[22px] font-bold text-fg">O‘qituvchi</h1>
 
-      {!cls ? (
+      {!classes || canTeach === undefined ? (
+        <p className="py-16 text-center text-[14px] text-fg-muted">Yuklanmoqda…</p>
+      ) : !cls ? (
         <section className="flex flex-col items-center gap-4 rounded-lg bg-elev px-4 py-10 text-center">
           <p className="text-[15px] font-semibold text-fg-muted">Hali sinf yo‘q.</p>
           <PressKey size="lg" onClick={() => setCreating(true)}>
@@ -68,8 +88,8 @@ export default function TeacherPage() {
               value={tab}
               onChange={setTab}
               options={[
-                { value: "students", label: "O‘quvchilar", count: cls.studentIds.length },
-                { value: "assignments", label: "Topshiriqlar", count: assignments.filter((a) => a.classId === cls.id).length },
+                { value: "students", label: "O‘quvchilar", count: cls.studentCount },
+                { value: "assignments", label: "Topshiriqlar", count: assignments.length },
                 { value: "analytics", label: "Tahlil" },
                 { value: "more", label: "Ko‘proq" },
               ]}
@@ -78,7 +98,7 @@ export default function TeacherPage() {
               {tab === "students" && <TeacherStudents key={cls.id} cls={cls} />}
               {tab === "assignments" && <TeacherAssignments key={cls.id} cls={cls} />}
               {tab === "analytics" && <TeacherAnalytics key={cls.id} cls={cls} />}
-              {tab === "more" && <MoreTab name={cls.name} />}
+              {tab === "more" && <MoreTab cls={cls} onDeleted={() => setSelected(null)} />}
             </div>
           </section>
         </>
@@ -87,9 +107,8 @@ export default function TeacherPage() {
       {creating && (
         <CreateClassModal
           onClose={() => setCreating(false)}
-          onCreated={(code) => {
-            const created = useDb.getState().classes.find((c) => c.code === code);
-            if (created) setSelected(created.id);
+          onCreated={(c) => {
+            setSelected(c.id);
             setTab("students");
           }}
         />
@@ -98,18 +117,57 @@ export default function TeacherPage() {
   );
 }
 
+/** Real mode, role student: the teacher panel starts with switching the teacher role on (PRD §8.8). */
+function BecomeTeacher() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="mx-auto max-w-[640px] space-y-4">
+      <h1 className="text-[22px] font-bold text-fg">O‘qituvchi</h1>
+      <section className="flex flex-col items-center gap-4 rounded-lg bg-elev px-5 py-10 text-center">
+        <GraduationCap className="size-10 text-[#4b9bea]" />
+        <div className="space-y-1.5">
+          <p className="text-[17px] font-bold text-fg">O‘qituvchi rejimi</p>
+          <p className="text-[14px] text-fg-muted">Sinf yarating, o‘quvchilarni kod bilan qo‘shing, topshiriq bering va natijalarni kuzating.</p>
+        </div>
+        <PressKey
+          size="lg"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await enableTeacher();
+              toast.success("O‘qituvchi rejimi yoqildi");
+            } catch (e) {
+              toast.error(teacherErrorText(e));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <GraduationCap /> O‘qituvchi bo‘lish
+        </PressKey>
+        <Link href="/classes" className="text-[14px] font-semibold text-fg-muted hover:text-fg">
+          O‘quvchimisiz? Sinfga kod bilan qo‘shiling
+        </Link>
+      </section>
+    </div>
+  );
+}
+
 /** Three big numbers, chess.com stats style. */
-function ClassStats({ cls }: { cls: SchoolClass }) {
-  const rows = useClassStudents(cls);
+function ClassStats({ cls }: { cls: ClassInfo }) {
+  const rows = useClassStudents(cls.id) ?? [];
   const n = rows.length;
   const avgRating = n ? Math.round(rows.reduce((s, r) => s + r.rating, 0) / n) : 0;
-  const avgAcc = n ? Math.round(rows.reduce((s, r) => s + r.accuracy, 0) / n) : 0;
-  const active = rows.filter((r) => r.activeThisWeek).length;
+  const withAcc = rows.filter((r) => r.accuracy !== null);
+  const avgAcc = withAcc.length ? Math.round(withAcc.reduce((s, r) => s + (r.accuracy ?? 0), 0) / withAcc.length) : 0;
+  const [weekAgo] = useState(() => Date.now() - 7 * 86_400_000);
+  const active = rows.filter((r) => (r.lastActive ?? 0) > weekAgo).length;
   return (
     <div className="grid grid-cols-3 gap-2 sm:gap-4">
       {[
         ["Reyting", avgRating],
-        ["Aniqlik", `${avgAcc}%`],
+        ["Aniqlik", withAcc.length ? `${avgAcc}%` : "—"],
         ["Faol", `${active}/${n}`],
       ].map(([label, value]) => (
         <div key={label} className="rounded-lg bg-elev px-3 py-3 text-center sm:py-4">
@@ -121,7 +179,7 @@ function ClassStats({ cls }: { cls: SchoolClass }) {
   );
 }
 
-function MoreTab({ name }: { name: string }) {
+function MoreTab({ cls, onDeleted }: { cls: ClassInfo; onDeleted: () => void }) {
   const router = useRouter();
   const key = cn(pressKey({ tone: "plain", size: "lg", block: true }), "h-14 justify-start gap-3 px-5 text-[17px]");
   return (
@@ -131,30 +189,55 @@ function MoreTab({ name }: { name: string }) {
         block
         className="h-14"
         onClick={() => {
-          toast.success("Sinf turniri yaratildi", { description: `${name} o‘quvchilariga taklif yuborildi` });
+          toast.success("Sinf turniri yaratildi", { description: `${cls.name} o‘quvchilariga taklif yuborildi` });
           router.push("/tournaments");
         }}
       >
         <Trophy className="!size-5" /> Sinf turniri
       </PressKey>
-      <Link href="/play" className={key}><Swords className="!size-6 text-[#e8a33d]" /> Sinf ichi duellar</Link>
+      <Link href={`/classes?c=${cls.id}&tab=students`} className={key}><Swords className="!size-6 text-[#e8a33d]" /> Sinf ichi duellar</Link>
       <Link href="/rooms" className={key}><DoorOpen className="!size-6 text-[#6aa6ff]" /> Dars room’i</Link>
       <Link href="/teacher/questions" className={key}><FileUp className="!size-6 text-[#c58af9]" /> Savol yuklash</Link>
+      <PressKey
+        tone="ghost"
+        size="lg"
+        block
+        className="h-12 justify-start gap-3 px-5 text-[15px] text-bad"
+        onClick={async () => {
+          if (!window.confirm(`«${cls.name}» sinfini o‘chirasizmi? Topshiriqlar va natijalar ham o‘chadi.`)) return;
+          try {
+            await deleteClass(cls.id);
+            toast.success("Sinf o‘chirildi");
+            onDeleted();
+          } catch (e) {
+            toast.error(teacherErrorText(e));
+          }
+        }}
+      >
+        <Trash2 className="!size-5" /> Sinfni o‘chirish
+      </PressKey>
     </div>
   );
 }
 
-function CreateClassModal({ onClose, onCreated }: { onClose: () => void; onCreated: (code: string) => void }) {
+function CreateClassModal({ onClose, onCreated }: { onClose: () => void; onCreated: (c: ClassInfo) => void }) {
   const [name, setName] = useState("");
   const [subject, setSubject] = useState("math");
-  const valid = name.trim().length >= 2;
+  const [busy, setBusy] = useState(false);
+  const valid = name.trim().length >= 2 && !busy;
 
-  const submit = () => {
+  const submit = async () => {
     if (!valid) return;
-    const code = createClass(name.trim(), subject);
-    toast.success(`«${name.trim()}» yaratildi`, { description: `Kod: ${code}`, duration: 8000 });
-    onCreated(code);
-    onClose();
+    setBusy(true);
+    try {
+      const c = await createClass(name.trim(), subject);
+      toast.success(`«${c.name}» yaratildi`, { description: `Kod: ${c.code}`, duration: 8000 });
+      onCreated(c);
+      onClose();
+    } catch (e) {
+      toast.error(teacherErrorText(e));
+      setBusy(false);
+    }
   };
 
   return (
@@ -172,7 +255,7 @@ function CreateClassModal({ onClose, onCreated }: { onClose: () => void; onCreat
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <Field label="Nomi">

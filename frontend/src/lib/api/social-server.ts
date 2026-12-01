@@ -303,7 +303,7 @@ export function useUnreadServer(): { messages: number; notifications: number } {
 }
 
 // ---------- Live updates (Socket.IO) ----------
-const TOAST_KINDS: AppNotification["kind"][] = ["friend_request", "friend_accepted", "duel_invite", "rematch_missed", "daily_turn", "league", "community"];
+const TOAST_KINDS: AppNotification["kind"][] = ["friend_request", "friend_accepted", "duel_invite", "rematch_missed", "daily_turn", "league", "community", "assignment"];
 
 /**
  * Mount once in the app shell (real mode). Keeps message/notification caches in sync with the server:
@@ -345,6 +345,11 @@ export function useSocialLive(enabled: boolean, onOpen: (href: string) => void) 
           }
           // Community events (join request / accepted / mention / comment / 5×5) → refresh every community view.
           if (n.kind === "community") void qc().invalidateQueries({ queryKey: ["communities"] });
+          // Teacher classes: new assignment / due soon / graded / due-date summary → refresh class + assignment views.
+          if (n.kind === "assignment") {
+            void qc().invalidateQueries({ queryKey: ["classes"] });
+            void qc().invalidateQueries({ queryKey: ["assignments"] });
+          }
           if (TOAST_KINDS.includes(n.kind)) toast(n.text, { action: { label: "Ochish", onClick: () => onOpen(n.href) } });
         });
         // A reconnect may have missed events: refetch what is cached.

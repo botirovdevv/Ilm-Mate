@@ -14,6 +14,7 @@ import {
   MessageSquare,
   MoreHorizontal,
   NotebookPen,
+  School,
   Settings,
   Shield,
   ShieldCheck,
@@ -127,13 +128,14 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/settings",
     icon: MoreHorizontal,
     color: "#bab9b7",
-    match: ["/teacher", "/admin", "/mod", "/settings", "/notifications", "/rooms", "/communities", "/c/"],
+    match: ["/teacher", "/classes", "/assignments", "/admin", "/mod", "/settings", "/notifications", "/rooms", "/communities", "/c/"],
     groups: [
       [
         { key: "rooms-o", label: "Study Room’lar", href: "/rooms", icon: Video, color: "#5fb4a2" },
         { key: "communities-o", label: "Guruhlar", href: "/communities", icon: UsersRound, color: "#e8a33d" },
       ],
       [
+        { key: "classes", label: "Sinflarim", href: "/classes", icon: School, color: "#7fb04a" },
         { key: "teacher", label: "O‘qituvchi paneli", href: "/teacher", icon: ClipboardList, color: "#4b9bea" },
         { key: "mod", label: "Moderatsiya", href: "/mod", icon: FileWarning, color: "#fa6a5b" },
         { key: "admin", label: "Admin", href: "/admin", icon: ShieldCheck, color: "#c58af9" },

@@ -194,7 +194,9 @@ export const REVIEW_STEPS = STEPS;
 
 // ---------- Teacher (PRD §8.8) ----------
 export interface SchoolClass { id: string; name: string; code: string; studentIds: string[]; subjectId: string }
-export interface Assignment { id: string; classId: string; title: string; topic: string; due: number; questionIds: string[]; doneIds: string[] }
+export interface Assignment { id: string; classId: string; title: string; topic: string; due: number; questionIds: string[]; doneIds: string[]; maxAttempts?: number; timeLimitSec?: number | null; source?: "bank" | "notebook"; createdAt?: number }
+/** Mock: my finished attempt on an assignment (student side). */
+export interface MockAttempt { correct: number; total: number; at: number; answers: (string | null)[] }
 export const SEED_CLASSES: SchoolClass[] = [
   { id: "c1", name: "11-B sinf", code: "B11X7K", subjectId: "math", studentIds: USERS.slice(0, 22).map((u) => u.id) },
   { id: "c2", name: "10-A sinf", code: "A10P3M", subjectId: "math", studentIds: USERS.slice(20, 36).map((u) => u.id) },

@@ -181,3 +181,31 @@ export function notifyDuelResult(p: {
     read: p.seenLive,
   });
 }
+
+// ---------- Teacher classes & assignments (PRD §8.8) ----------
+type AssignmentRef = { id: string; title: string; dueAt: Date };
+const DUE_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+/** "05.12 18:00" on the Tashkent clock. */
+export const dueLabel = (d: Date) => DUE_FMT.format(d).replace(",", "").replace("/", ".");
+
+/** To each student: the teacher gave a new assignment. */
+export const notifyAssignmentNew = (to: string, teacher: UserRef & { name: string }, a: AssignmentRef) =>
+  notify({
+    userId: to,
+    kind: "assignment",
+    text: `${teacher.name.split(" ")[0]} ustoz topshiriq berdi: «${a.title}», muddat — ${dueLabel(a.dueAt)}`,
+    href: `/assignments/${a.id}`,
+    actorId: teacher.id,
+  });
+
+/** To a student without a finished attempt, once, ASSIGNMENT_DUE_SOON_HOURS before the due date. */
+export const notifyAssignmentDueSoon = (to: string, a: AssignmentRef) =>
+  notify({ userId: to, kind: "assignment", text: `«${a.title}» topshirig‘i muddati yaqin — ${dueLabel(a.dueAt)}`, href: `/assignments/${a.id}` });
+
+/** To the student when an attempt is scored. `seen` = they were on the result screen (stored as read). */
+export const notifyAssignmentGraded = (to: string, a: { id: string; title: string }, r: { correct: number; total: number; percent: number }, seen: boolean) =>
+  notify({ userId: to, kind: "assignment", text: `«${a.title}» baholandi: ${r.correct}/${r.total} (${r.percent}%)`, href: `/assignments/${a.id}`, read: seen });
+
+/** To the teacher after the due date: how many students finished. */
+export const notifyAssignmentClosed = (to: string, a: { id: string; title: string; classId: string }, done: number, total: number) =>
+  notify({ userId: to, kind: "assignment", text: `«${a.title}» muddati tugadi: ${done}/${total} o‘quvchi topshirdi`, href: `/teacher?c=${a.classId}&tab=assignments` });

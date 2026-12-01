@@ -261,7 +261,8 @@ export type NotificationKind =
   | "duel_result"
   | "daily_turn"
   | "league"
-  | "community";
+  | "community"
+  | "assignment";
 
 export interface AppNotification {
   id: string;
@@ -698,4 +699,234 @@ export interface ClientToServerEvents {
   "rematch.decline": (p: RematchPayload) => void;
   "challenge.wait": (p: ChallengeCodePayload) => void;
   "challenge.accept": (p: ChallengeCodePayload) => void;
+}
+
+// ---------- Teacher classes & assignments (PRD §8.8) — REST /api/teacher, /api/classes, /api/assignments ----------
+// A teacher (users.role teacher / moderator / admin; a student switches it on with POST /teacher/enable) creates
+// classes; students join with the 6-char code. An assignment is a question set (bank picks or a snapshot of a
+// notebook quiz) with a due date, an attempt limit and an optional per-attempt time limit. The server serves one
+// question at a time, owns the attempt deadline and scores answers; correct answers are revealed once the student
+// has no attempts left or the due date has passed. `assignment` notifications: new assignment, due soon, graded,
+// and (to the teacher) the due-date summary.
+
+export type ClassRole = "teacher" | "student";
+
+export interface ClassUser {
+  id: string;
+  username: string;
+  name: string;
+  avatarColor: string;
+}
+
+export interface ClassInfo {
+  id: string;
+  name: string;
+  subjectId: string;
+  /** 6-char join code. */
+  code: string;
+  teacher: ClassUser;
+  myRole: ClassRole;
+  studentCount: number;
+  assignmentCount: number;
+  /** Student: open assignments I can still start or finish. Teacher: open (not yet due) assignments. */
+  todoCount: number;
+  createdAt: number;
+}
+
+/** POST /classes */
+export interface ClassCreatePayload {
+  name: string;
+  subjectId: string;
+}
+
+/** GET /classes/:id/students (teacher). */
+export interface ClassStudent {
+  user: ClassUser;
+  joinedAt: number;
+  /** Blitz rating in the class subject. */
+  rating: number;
+  /** % correct over the student's finished attempts in this class; null before any answer. */
+  accuracy: number | null;
+  /** Mean of the best score (%) per attempted assignment; null if none. */
+  avgScore: number | null;
+  /** Assignments with at least one finished attempt. */
+  completed: number;
+  /** Epoch ms of the last activity (attempt or app), null if unknown. */
+  lastActive: number | null;
+  /** Topic with the lowest accuracy (≥ 2 answers); null without enough data. */
+  weakestTopic: string | null;
+}
+
+export type AssignmentSource = "bank" | "notebook";
+
+/** The student's own progress on an assignment. */
+export interface AssignmentMine {
+  attemptsUsed: number;
+  /** Best finished attempt, % (null before the first finished attempt). */
+  best: number | null;
+  inProgress: boolean;
+  /** A new attempt can be started now (attempts left and not past due). */
+  canStart: boolean;
+}
+
+export interface AssignmentInfo {
+  id: string;
+  classId: string;
+  className: string;
+  subjectId: string;
+  title: string;
+  topic: string;
+  source: AssignmentSource;
+  questionCount: number;
+  /** Epoch ms. */
+  dueAt: number;
+  maxAttempts: number;
+  /** Per-attempt time limit; null = until the due date. */
+  timeLimitSec: number | null;
+  createdAt: number;
+  /** The due date has passed: no new attempts. */
+  closed: boolean;
+  studentCount: number;
+  /** Current students with at least one finished attempt. */
+  doneCount: number;
+  /** Mean best score (%) of those students; null if none. */
+  avgScore: number | null;
+  /** Teacher only: students without a finished attempt. */
+  missing?: ClassUser[];
+  /** Student only. */
+  my?: AssignmentMine;
+}
+
+/** POST /classes/:id/assignments — exactly one of `questionIds` (bank) / `notebookQuizId` (my notebook's quiz). */
+export interface AssignmentCreatePayload {
+  title: string;
+  topic?: string;
+  questionIds?: string[];
+  notebookQuizId?: string;
+  /** Epoch ms, in the future. */
+  dueAt: number;
+  /** 1–10, default 1. */
+  maxAttempts?: number;
+  /** 60–10800 s, null/omitted = no limit. */
+  timeLimitSec?: number | null;
+}
+
+export interface AttemptItem {
+  index: number;
+  questionId: string;
+  stem: string;
+  topic: string;
+  options: PublicQuestion["options"];
+  /** null = not answered in time. */
+  answer: string[] | null;
+  correct: boolean;
+  timeMs: number;
+  /** Only when `revealed`. */
+  correctAnswer?: string[];
+  explanation?: string;
+}
+
+export interface AttemptResult {
+  attemptId: string;
+  assignmentId: string;
+  /** 1-based attempt number. */
+  number: number;
+  correct: number;
+  total: number;
+  /** 0–100. */
+  percent: number;
+  startedAt: number;
+  finishedAt: number;
+  reason: "completed" | "timeout";
+  /** Correct answers + explanations are included (no attempts left or past due). */
+  revealed: boolean;
+  items: AttemptItem[];
+  /** Best % over my finished attempts. */
+  best: number;
+  attemptsLeft: number;
+}
+
+/** POST /assignments/:id/start (new attempt or resume) and /next (current attempt). */
+export type AssignmentNextResponse =
+  | {
+      done: false;
+      attemptId: string;
+      number: number;
+      index: number;
+      total: number;
+      question: PublicQuestion;
+      /** Epoch ms: the attempt's deadline (time limit or due date). */
+      deadline: number;
+      /** Total ms of the attempt window (for the time bar). */
+      windowMs: number;
+      serverNow: number;
+    }
+  | { done: true; result: AttemptResult };
+
+export interface AssignmentAnswerPayload {
+  questionId: string;
+  answer: string[];
+}
+
+/** POST /assignments/:id/answer — correctness of single answers is shown only in the final result. */
+export interface AssignmentAnswerResponse {
+  index: number;
+  /** Arrived after the attempt deadline: the attempt was closed as a timeout. */
+  late: boolean;
+  done: boolean;
+  result?: AttemptResult;
+}
+
+/** GET /assignments/:id/results (teacher): one row per current student. */
+export interface AssignmentStudentResult {
+  user: ClassUser;
+  attempts: number;
+  best: number | null;
+  lastAt: number | null;
+  inProgress: boolean;
+}
+
+export interface ClassTopicStat {
+  topic: string;
+  answered: number;
+  correct: number;
+  /** 0–100. */
+  accuracy: number;
+}
+
+/** GET /classes/:id/analytics (teacher). Answers of current students' finished attempts. */
+export interface ClassAnalytics {
+  studentCount: number;
+  assignmentCount: number;
+  /** Finished (student, assignment) pairs / all pairs, %. */
+  donePct: number;
+  avgScore: number | null;
+  /** Lowest accuracy first. */
+  topics: ClassTopicStat[];
+  /** Topics under 60 % with ≥ 3 answers. */
+  weakTopics: string[];
+  hardest: { questionId: string; stem: string; topic: string; answered: number; wrongPct: number }[];
+  /** 100-point blitz rating bands (1000 … 1800, clamped). */
+  ratingBands: { band: number; count: number }[];
+  assignments: { id: string; title: string; doneCount: number; avgScore: number | null }[];
+}
+
+/** GET /classes/:id/leaderboard — students by points (sum of best % per assignment), then rating. */
+export interface ClassLeaderRow {
+  rank: number;
+  user: ClassUser;
+  points: number;
+  completed: number;
+  avgScore: number | null;
+  rating: number;
+  weeklyXp: number;
+  isMe: boolean;
+}
+
+/** POST /classes/:id/duel — challenge a classmate (or the teacher a student): a /d/:code link + duel_invite notification. */
+export interface ClassDuelPayload {
+  /** User id or username of a class member / the teacher. */
+  opponent: string;
+  mode: DuelMode;
+  rated?: boolean;
 }

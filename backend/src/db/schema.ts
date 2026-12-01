@@ -523,3 +523,6 @@ export const communityBattles = pgTable(
 
 // Study rooms + LiveKit (src/db/schema-rooms.ts)
 export * from "./schema-rooms.js";
+
+// Teacher classes + assignments (src/db/schema-teacher.ts)
+export * from "./schema-teacher.js";

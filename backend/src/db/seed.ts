@@ -2,6 +2,7 @@
 import { sql } from "drizzle-orm";
 import { db, pool, schema } from "./index.js";
 import { ALL_QUESTIONS } from "./questions-data.js";
+import { toFull } from "../realtime/data.js";
 
 const SUBJECTS = ["math", "physics", "uzlang", "history"];
 const MODES = ["bullet", "blitz", "rapid"];
@@ -58,14 +59,14 @@ async function main() {
 
   // Users + bots
   const people = [
-    ...DEMO.map(([username, name, base], i) => ({ username, name, base, role: "student" as const, color: COLORS[i % COLORS.length], region: REGIONS[i % REGIONS.length] })),
+    ...DEMO.map(([username, name, base], i) => ({ username, name, base, role: username === "nilu_math" ? ("teacher" as const) : ("student" as const), color: COLORS[i % COLORS.length], region: REGIONS[i % REGIONS.length] })),
     ...BOTS.map(([username, name], i) => ({ username, name, base: 1300, role: "bot" as const, color: COLORS[(i + 3) % COLORS.length], region: null })),
   ];
   for (const p of people) {
     const [u] = await db
       .insert(schema.users)
       .values({ username: p.username, name: p.name, role: p.role, avatarColor: p.color, region: p.region })
-      .onConflictDoUpdate({ target: schema.users.username, set: { name: p.name } })
+      .onConflictDoUpdate({ target: schema.users.username, set: p.role === "teacher" ? { name: p.name, role: p.role } : { name: p.name } })
       .returning();
     for (const subjectId of SUBJECTS) {
       for (const mode of MODES) {
@@ -113,6 +114,29 @@ async function main() {
     }
   }
   if (newCommunities) console.log(`Seeded ${newCommunities} communities.`);
+
+  // Teacher demo: nilu_math's "11-B sinf" (same join code as the frontend mock) with one open assignment. Created once.
+  const [cls] = await db
+    .insert(schema.classes)
+    .values({ code: "B11X7K", name: "11-B sinf", subjectId: "math", teacherId: ids.get("nilu_math")! })
+    .onConflictDoNothing()
+    .returning();
+  if (cls) {
+    const students = demo.filter((u) => u !== "nilu_math").slice(0, 8);
+    await db.insert(schema.classMembers).values(students.map((u) => ({ classId: cls.id, userId: ids.get(u)! })));
+    const qs = (await db.select().from(schema.questions).where(sql`${schema.questions.id} in ('m3', 'm10', 'm5')`)).map(toFull);
+    await db.insert(schema.assignments).values({
+      classId: cls.id,
+      title: "Logarifmlar",
+      topic: "Logarifmlar",
+      questions: qs,
+      dueAt: new Date(Date.now() + 3 * 24 * HOUR),
+      maxAttempts: 2,
+      timeLimitSec: 600,
+      createdBy: cls.teacherId,
+    });
+    console.log("Seeded the demo class 11-B sinf (code B11X7K).");
+  }
 
   const [{ count }] = await db.execute<{ count: string }>(sql`select count(*)::text as count from questions`).then((r) => r.rows);
   console.log(`Seeded: ${count} questions, ${people.length} users (incl. ${BOTS.length} bots).`);

@@ -33,6 +33,8 @@ pnpm smoke:communities      # e2e: communities: create/join/leave, closed + join
                             #   duel posts, leaderboard, roles, kick/ban, group-vs-group, notifications
 pnpm smoke:rooms            # e2e: rooms create/list/join/capacity, LiveKit token grants (validated by a running LiveKit), real media join
                             #   via the `lk` CLI + webhooks (live count), chat, moderation, close. Needs LiveKit: ../deploy/livekit/dev.sh
+pnpm smoke:teacher          # e2e: teacher role, classes (join by code, roster, remove, leave), assignments (attempts, server timing, reveal,
+                            #   time limit, expiry), analytics, leaderboard, notebook-quiz assignment, due-soon/due-date job, classmate duel
 ```
 All smoke scripts take `BASE_URL=http://localhost:<port>`.
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
@@ -96,6 +98,10 @@ scripts/smoke-leagues.ts  daily-duel notifications/remind, weekly XP + cap, week
 scripts/smoke-rooms.ts  study rooms + LiveKit end to end (pnpm smoke:rooms)
 scripts/smoke-notebooks.ts AI Notebook end to end (pnpm smoke:notebooks); scripts/make-pdf.ts = tiny PDF writer for tests
 scripts/smoke-communities.ts communities end to end (pnpm smoke:communities)
+db/schema-teacher.ts  classes, class_members, assignments (question snapshot), assignment_attempts, assignment_answers
+teacher/teacher.ts    teacher role, classes, assignments, server-timed attempts, analytics, leaderboard, classmate duels, sweep job
+routes/teacher.ts     /api/teacher, /api/classes, /api/assignments REST (mounted from api.ts)
+scripts/smoke-teacher.ts teacher classes end to end (pnpm smoke:teacher)
 ```
 
 ## Rules that must not be broken
@@ -215,6 +221,27 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /rooms/:code/members/:userId | ✓ | `{ action: promote\|demote\|kick\|mute }`: promote/demote host only; kick/mute host or moderator (not on the host / other moderators). Kick = banned from rejoining + `room.kicked`; mute = LiveKit mutes their mic (409 `not_live`) |
 | GET | /rooms/:code/messages?before=&limit= | ✓ | members in the room: `{ messages: RoomMessage[] (oldest → newest), hasMore }` |
 | POST | /rooms/:code/messages | ✓ | members: `{ text }` (1–1000) → 201 RoomMessage + `room.message` to everyone in the room; 10 per 10 s (429) |
+| POST | /teacher/enable | ✓ | student → `teacher` role (idempotent; moderator/admin unchanged) → `{ role }` |
+| GET | /teacher/questions?subject=&topic= | ✓ | teacher: approved bank questions (full, with answers) to pick from; 403 `not_teacher` |
+| GET | /classes?role=teacher\|student | ✓ | ClassInfo[] (taught first, then joined); `todoCount` = open assignments to do / open |
+| POST | /classes | ✓ | teacher: `{ name, subjectId }` → 201 ClassInfo (6-char code). 403 `not_teacher`, 429 `too_many_classes` (20) |
+| POST | /classes/join | ✓ | `{ code }` (any case) → ClassInfo; idempotent. 404 `not_found`, 409 `own_class` |
+| GET / PATCH / DELETE | /classes/:id | ✓ | members + teacher read (others 404); teacher renames `{ name }` / deletes (cascades) |
+| POST | /classes/:id/leave | ✓ | student leaves (409 `teacher_cannot_leave`) |
+| GET | /classes/:id/students | ✓ | teacher: ClassStudent[] (rating, accuracy, avg best score, completed, last active, weakest topic) |
+| DELETE | /classes/:id/students/:userId | ✓ | teacher removes a student (404 `not_member`); their attempts stay but drop out of stats |
+| GET | /classes/:id/analytics | ✓ | teacher: ClassAnalytics (done %, avg, per-topic accuracy, weak topics <60 %, hardest questions, rating bands, per assignment) |
+| GET | /classes/:id/leaderboard | ✓ | members: ClassLeaderRow[] by points (sum of best % per assignment), then rating |
+| POST | /classes/:id/duel | ✓ | `{ opponent (id\|username in the class), mode, rated? }` → 201 ChallengeInfo (`/d/:code`, same as POST /challenges) + `duel_invite` notification |
+| GET / POST | /classes/:id/assignments | ✓ | list (teacher: `missing`; student: `my`) / teacher creates AssignmentCreatePayload (bank `questionIds` xor own `notebookQuizId`; `dueAt` future (400 `bad_due`), `maxAttempts` 1–10, `timeLimitSec` 60–10800\|null) → 201 + `assignment` notification to each student |
+| GET | /assignments | ✓ | my assignments across classes (student), open first by due date |
+| GET / DELETE | /assignments/:id | ✓ | AssignmentInfo / teacher deletes |
+| GET | /assignments/:id/results | ✓ | teacher: AssignmentStudentResult[] |
+| GET | /assignments/:id/attempts?user= | ✓ | my finished AttemptResult[]; teacher with `user` = a student's (always revealed) |
+| POST | /assignments/:id/start | ✓ | student: new attempt or resume → AssignmentNextResponse. 409 `past_due` / `no_attempts_left`, 403 `teacher` |
+| POST | /assignments/:id/next | ✓ | current open question (same on refresh) or the latest result; 409 `no_attempt` |
+| POST | /assignments/:id/answer | ✓ | `{ questionId, answer[] }` → AssignmentAnswerResponse (`late` = after the deadline → attempt closed as timeout). 409 `wrong_question` / `no_open_question` / `no_attempt` |
+| POST | /assignments/:id/focus-lost | ✓ | tab-switch counter on the open attempt |
 | POST | /livekit/webhook | sig | LiveKit server → us (Authorization = LiveKit JWT with the body sha256; 401 otherwise). participant_joined → live + back in the room; participant_left → left; connection_aborted → not live |
 
 DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
@@ -240,12 +267,20 @@ Tables: `communities` (slug, subject, region, visibility open/closed, owner), `c
 - Seed: the 4 frontend mock communities (`dtm-matematika`, `xorazm-fizika`, `11b-sinf` closed, `tarix-ixlosmandlari`) with demo members and two announcements, created once.
 - Not done: community chat (the UI has none; reuse `messages.ts` + `hub.ts` if added), live feed push (clients refetch; `community` notifications invalidate the caches), playing out a 5×5 battle (only the challenge handshake), scheduled events, ownership transfer.
 
+### Teacher classes + assignments (PRD §8.8)
+Tables (`db/schema-teacher.ts`): `classes` (6-char code, subject, teacher), `class_members` (students only), `assignments` (title, topic, source bank/notebook, **snapshot** `questions` jsonb incl. answers, `due_at`, `max_attempts`, `time_limit_sec`, job claims `due_soon_at` / `closed_at`), `assignment_attempts` (number, `deadline` = min(start + time limit, due), `served_at` of the open question, answered/correct/total, `finished_at`, reason completed/timeout), `assignment_answers` (per index: answer or null, correct, time, topic).
+- Role: `users.role` teacher/moderator/admin may create classes; the UI's "O‘qituvchi bo‘lish" calls `POST /teacher/enable`. Seed: `nilu_math` is a teacher with "11-B sinf" (code `B11X7K`, 8 demo students incl. `aziz_dtm`, one assignment).
+- Attempts are server-authoritative like daily duels: one question at a time, time measured from `served_at`, deadline + 1.5 s grace; late answers / refreshes after the deadline close the attempt (rest = unanswered, score 0). Single answers are never marked; the result reveals correct answers + explanations only when no attempts are left or the due date passed (the teacher always sees them). Score = % correct; the best attempt counts.
+- Job `startTeacherJobs()` every `TEACHER_SWEEP_MS` (60 s): closes expired attempts, "due soon" (`ASSIGNMENT_DUE_SOON_HOURS`, 24) to students without a finished attempt (skipped for assignments created inside the window), due-date summary to the teacher. Expired attempts are also closed lazily on reads.
+- Notifications kind `assignment`: new (→ `/assignments/:id`), due soon, graded (stored read when the student finished on the result screen), teacher summary (→ `/teacher?c=…&tab=assignments`).
+- Not done: editing an assignment, late submissions, manual grading / open-answer questions, class tournaments (the "Sinf turniri" button is still the mock toast), XP for assignments.
+
 ## Socket.IO events
 See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`, `rematch.request|accept|decline {duelId}`, `challenge.wait|accept {code}`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`, `rematch.offered`, `rematch.declined`, `challenge.error`.
 
 Rematch: either player sends `rematch.request {duelId}` within 2 min of `duel.end`; the other gets `rematch.offered`; `rematch.accept` (or both requesting) starts a new duel with the same subject/mode/rated and sends `match.found` to both. Vs a bot the bot accepts immediately. `rematch.declined.reason`: declined / expired / unavailable (opponent offline, busy, or rematch already played).
 Social (server → client, sent to every tab of the user): `message.new` (ChatMessage, to both sender and recipient), `message.read` (`{ conversationId, readerId, peerId, at }`), `notification.new` (AppNotification). Sending is REST only. `:peer` in social routes accepts a user id or a username.
-Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at the end of a live duel; daily results are always unread), `daily_turn` (→ `/daily-duels`: challenged / opponent joined / opponent finished / reminder), `league` (→ `/league`: week-end promoted / demoted / stayed), `community` (→ `/c/:slug`: join request / accepted / mention / comment / role / 5×5).
+Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at the end of a live duel; daily results are always unread), `daily_turn` (→ `/daily-duels`: challenged / opponent joined / opponent finished / reminder), `league` (→ `/league`: week-end promoted / demoted / stayed), `community` (→ `/c/:slug`: join request / accepted / mention / comment / role / 5×5), `assignment` (→ `/assignments/:id` or `/teacher?c=`: new / due soon / graded / due-date summary).
 Rooms (server → client, to each member in the room, own perspective): `room.updated` (RoomInfo: members, roles, live presence, settings), `room.message` (RoomMessage), `room.kicked` (`{ roomId, code }` to the removed user). Join/leave/chat are REST.
 Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at the end of a live duel; daily results are always unread), `daily_turn` (→ `/daily-duels`: challenged / opponent joined / opponent finished / reminder), `league` (→ `/league`: week-end promoted / demoted / stayed).
 

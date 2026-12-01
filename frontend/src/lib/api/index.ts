@@ -522,21 +522,8 @@ export function decidePending(id: string) {
   db().set((s) => ({ pending: s.pending.filter((p) => p.id !== id) }));
 }
 
-// ---------- Teacher ----------
-export function useClasses() {
-  return useDb((s) => s.classes);
-}
-export function useAssignments() {
-  return useDb((s) => s.assignments);
-}
-export function createClass(name: string, subjectId: string) {
-  const code = Math.random().toString(36).slice(2, 8).toUpperCase();
-  db().set((s) => ({ classes: [...s.classes, { id: uid(), name, code, subjectId, studentIds: [] }] }));
-  return code;
-}
-export function createAssignment(classId: string, title: string, topic: string, dueDays: number, questionIds: string[]) {
-  db().set((s) => ({ assignments: [{ id: uid(), classId, title, topic, due: Date.now() + dueDays * 86_400_000, questionIds, doneIds: [] }, ...s.assignments] }));
-}
+// ---------- Teacher classes + assignments (PRD §8.8): ./teacher.ts (real: ./teacher-server.ts) ----------
+export * from "./teacher";
 
 // ---------- Settings ----------
 export function usePrivacy() {

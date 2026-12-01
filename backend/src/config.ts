@@ -57,6 +57,11 @@ const Env = z.object({
   LIVEKIT_API_SECRET: z.string().optional().default(""),
   /** Server API URL (RoomService) when it differs from LIVEKIT_URL, e.g. http://127.0.0.1:7880 on the same host. */
   LIVEKIT_API_URL: z.string().optional().default(""),
+  // ---- Teacher assignments (src/teacher/teacher.ts) ----
+  /** How often the job closes expired attempts and sends due-soon / due-date notifications. */
+  TEACHER_SWEEP_MS: z.coerce.number().int().min(500).default(60_000),
+  /** "Due soon" notification this many hours before an assignment's due date. */
+  ASSIGNMENT_DUE_SOON_HOURS: z.coerce.number().positive().default(24),
 });
 
 export const config = Env.parse(process.env);
