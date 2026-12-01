@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useInView } from "motion/react";
 
 /** Confident deceleration used across the landing page. */
 export const EASE = [0.16, 1, 0.3, 1] as const;
@@ -49,4 +50,15 @@ export function useCountUp(from: number, to: number, run: boolean, ms = 900, eas
 
 export function CountUp({ from, to, ms = 900, ease }: { from: number; to: number; ms?: number; ease?: "out" | "linear" }) {
   return <>{useCountUp(from, to, true, ms, ease)}</>;
+}
+
+/**
+ * Section reveal for CSS one-shot animations. Returns a ref and a value for `data-reveal`:
+ * "shown" on the server / without JS (content visible, nothing waits on hydration),
+ * "hidden" after hydration while offscreen, "shown" once the section scrolls in (then stays).
+ */
+export function useReveal<T extends Element>(amount = 0.3) {
+  const ref = useRef<T>(null);
+  const inView = useInView(ref, { once: true, amount });
+  return [ref, revealState(useHydrated(), inView)] as const;
 }

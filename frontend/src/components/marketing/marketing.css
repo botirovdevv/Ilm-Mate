@@ -1,0 +1,165 @@
+/*
+ * Marketing + auth surfaces (landing, login, register).
+ * Light by default; dark only when the visitor explicitly chose dark (data-theme-pref on <html>).
+ * Tokens are exposed to Tailwind as m-* colors in globals.css.
+ */
+.mkt {
+  --m-bg: #f5f5f7;
+  --m-card: #ffffff;
+  --m-sunk: #f5f5f7;
+  --m-ink: #1d1d1f;
+  --m-muted: #6e6e73;
+  --m-faint: #737378;
+  --m-line: rgb(0 0 0 / 0.08);
+  --m-line-strong: rgb(0 0 0 / 0.14);
+  --m-accent: #367a1e;
+  --m-accent-hover: #2e6a18;
+  --m-accent-fg: #ffffff;
+  --m-accent-tint: #ecf5e6;
+  --m-accent-text: #2f7417;
+  --m-bad: #c32e1f;
+  --m-bad-tint: #fdecea;
+  --m-opp: #975a00;
+  --m-opp-tint: #fff3df;
+  --m-nav: rgb(255 255 255 / 0.78);
+  --m-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 18px 48px rgb(0 0 0 / 0.07);
+  --m-shadow-lg: 0 2px 6px rgb(0 0 0 / 0.04), 0 40px 90px rgb(0 0 0 / 0.12);
+  --m-blob-a: rgb(127 176 74 / 0.16);
+  --m-blob-b: rgb(120 140 170 / 0.14);
+  background: var(--m-bg);
+  color: var(--m-ink);
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  font-size: 16px;
+}
+[data-theme-pref="dark"] .mkt {
+  --m-bg: #0f1011;
+  --m-card: #1a1b1d;
+  --m-sunk: #141516;
+  --m-ink: #f5f5f7;
+  --m-muted: #a1a1a6;
+  --m-faint: #8a8a90;
+  --m-line: rgb(255 255 255 / 0.09);
+  --m-line-strong: rgb(255 255 255 / 0.16);
+  --m-accent: #79c04a;
+  --m-accent-hover: #8ccf5d;
+  --m-accent-fg: #0f1a08;
+  --m-accent-tint: rgb(121 192 74 / 0.14);
+  --m-accent-text: #8fd162;
+  --m-bad: #ff6b5e;
+  --m-bad-tint: rgb(255 107 94 / 0.14);
+  --m-opp: #f0b14a;
+  --m-opp-tint: rgb(240 177 74 / 0.14);
+  --m-nav: rgb(26 27 29 / 0.78);
+  --m-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 18px 48px rgb(0 0 0 / 0.35);
+  --m-shadow-lg: 0 2px 6px rgb(0 0 0 / 0.3), 0 40px 90px rgb(0 0 0 / 0.5);
+  --m-blob-a: rgb(121 192 74 / 0.1);
+  --m-blob-b: rgb(90 110 150 / 0.12);
+}
+/* App tokens re-pointed inside marketing, so shared components (Logo, MathText, avatars) follow it. */
+.mkt {
+  --fg: var(--m-ink);
+  --fg-muted: var(--m-muted);
+  --fg-faint: var(--m-faint);
+  --canvas: var(--m-card);
+  --elev: var(--m-card);
+  --subtle: var(--m-sunk);
+  --line: var(--m-line);
+  --line-strong: var(--m-line-strong);
+  --brand: var(--m-accent);
+  --brand-fg: var(--m-accent-fg);
+  --brand-tint: var(--m-accent-tint);
+  --brand-text: var(--m-accent-text);
+  --ok: var(--m-accent);
+  --ok-tint: var(--m-accent-tint);
+  --bad: var(--m-bad);
+  --bad-tint: var(--m-bad-tint);
+  --opp: var(--m-opp);
+}
+body:has(.mkt) {
+  background: #f5f5f7;
+}
+[data-theme-pref="dark"] body:has(.mkt) {
+  background: #0f1011;
+}
+.mkt ::selection {
+  background: var(--m-accent-tint);
+  color: var(--m-ink);
+}
+.mkt :focus-visible {
+  outline: 2px solid var(--m-accent);
+  outline-offset: 2px;
+}
+.mkt .m-display {
+  font-family: var(--font-display), var(--font-sans);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+/* Soft colored fields behind the page, like daylight on paper. */
+.mkt .m-blobs {
+  background:
+    radial-gradient(60% 50% at 15% 0%, var(--m-blob-a), transparent 70%),
+    radial-gradient(50% 45% at 90% 10%, var(--m-blob-b), transparent 70%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes m-word-in {
+    from { opacity: 0; filter: blur(6px); translate: 0 0.45em; }
+    to { opacity: 1; filter: blur(0); translate: 0 0; }
+  }
+  @keyframes m-screen-in {
+    from { opacity: 0; filter: blur(6px); scale: 0.985; }
+  }
+  @keyframes m-pop {
+    from { opacity: 0; translate: 0 -8px; scale: 0.97; }
+  }
+  /* Scenes never start from nothing: the swap reads as a change, not a blank frame. */
+  @keyframes m-scene-in {
+    from { opacity: 0.35; translate: 0 8px; filter: blur(4px); }
+  }
+  /* Inside a swapping scene, parts settle by position only, so the fades don't multiply. */
+  @keyframes m-bounce-soft {
+    0% { translate: 0 8px; scale: 0.97; }
+    70% { scale: 1.005; }
+  }
+  @keyframes m-bounce-in {
+    0% { opacity: 0; translate: 0 10px; scale: 0.94; }
+    70% { scale: 1.01; }
+  }
+  @keyframes m-fill {
+    from { scale: 0 1; }
+  }
+  @keyframes m-rise {
+    from { scale: 1 0; }
+  }
+  @keyframes m-gauge {
+    from { stroke-dashoffset: var(--gauge-len, 300); }
+  }
+  @keyframes m-drift {
+    0%, 100% { translate: 0 0; }
+    50% { translate: 0 -8px; }
+  }
+  @keyframes m-fade-up {
+    from { opacity: 0; translate: 0 10px; }
+  }
+
+  .mkt .m-word { display: inline-block; animation: m-word-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mkt .m-fade-up { animation: m-fade-up 600ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mkt .m-screen-in { animation: m-screen-in 700ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mkt .m-pop { animation: m-pop 420ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mkt .m-scene-in { animation: m-scene-in 380ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mkt .m-bounce-in { animation: m-bounce-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mkt .m-scene-in .m-bounce-in { animation-name: m-bounce-soft; }
+  .mkt .m-fill { transform-origin: left; animation: m-fill 1100ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mkt .m-rise { transform-origin: bottom; animation: m-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mkt .m-gauge { animation: m-gauge 1200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .mkt .m-drift { animation: m-drift 6s ease-in-out infinite; }
+  .mkt [data-paused="true"] .m-drift { animation-play-state: paused; }
+}
+/* Below-the-fold one-shot animations only run once their section is revealed. */
+.mkt [data-reveal="hidden"] .m-anim { animation: none; opacity: 0; }
+
+/* The duel board inside the hero demo lives in a fixed-height canvas, not the viewport. */
+.mkt .mkt-duel [class*="100dvh"] {
+  min-height: 0 !important;
+}

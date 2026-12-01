@@ -1,6 +1,7 @@
 "use client";
 
-import { create } from "zustand";
+import { createContext, useContext } from "react";
+import { create, useStore, type StateCreator, type StoreApi, type UseBoundStore } from "zustand";
 import type { PlayerSummary, PublicQuestion } from "@/lib/types/domain";
 import type {
   DuelEndPayload,
@@ -12,7 +13,7 @@ import type {
 export type DuelPhase = "idle" | "queue" | "found" | "countdown" | "question" | "reveal" | "ended";
 export type Pip = "pending" | "correct" | "wrong";
 
-interface DuelState {
+export interface DuelState {
   phase: DuelPhase;
   match: MatchFoundPayload | null;
   countdown: number;
@@ -68,7 +69,7 @@ const initial = {
   focusLost: 0,
 };
 
-export const useDuel = create<DuelState>()((set) => ({
+const duelState: StateCreator<DuelState> = (set) => ({
   ...initial,
   reset: () => set({ ...initial }),
   setQueue: () => set({ ...initial, phase: "queue" }),
@@ -115,6 +116,24 @@ export const useDuel = create<DuelState>()((set) => ({
   onReaction: (from, code) => set({ reaction: { from, code, at: Date.now() } }),
   onEnd: (e) => set({ phase: "ended", end: e }),
   addFocusLost: () => set((s) => ({ focusLost: s.focusLost + 1 })),
-}));
+});
+
+export type DuelStore = UseBoundStore<StoreApi<DuelState>>;
+
+/** A fresh, independent duel store (the landing page demo drives its own copy). */
+export const createDuelStore = (): DuelStore => create<DuelState>()(duelState);
+
+/** The live duel's store. */
+export const useDuel = createDuelStore();
+
+/** Lets duel views read a store other than the live one; defaults to the live store. */
+export const DuelStoreContext = createContext<DuelStore>(useDuel);
+
+export function useDuelStore(): DuelState;
+export function useDuelStore<T>(selector: (s: DuelState) => T): T;
+export function useDuelStore<T>(selector?: (s: DuelState) => T) {
+  const store = useContext(DuelStoreContext);
+  return useStore(store, selector ?? ((s: DuelState) => s as unknown as T));
+}
 
 export type { PlayerSummary };

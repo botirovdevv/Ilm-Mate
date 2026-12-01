@@ -286,6 +286,7 @@ function AppearanceSection() {
   const applyTheme = (v: "dark" | "light") => {
     setTheme(v);
     document.documentElement.setAttribute("data-theme", v);
+    document.documentElement.setAttribute("data-theme-pref", v);
     try {
       localStorage.setItem(THEME_KEY, v);
     } catch {}

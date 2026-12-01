@@ -9,6 +9,7 @@ interface SessionState {
   xp: number;
   streak: number;
   applyDuelResult: (ratingAfter: number, xp: number) => void;
+  setName: (name: string) => void;
 }
 
 /** Mock session until Supabase auth is wired. */
@@ -28,6 +29,7 @@ export const useSession = create<SessionState>()(
       streak: 6,
       applyDuelResult: (ratingAfter, xp) =>
         set((s) => ({ user: { ...s.user, rating: ratingAfter }, xp: s.xp + xp })),
+      setName: (name) => set((s) => ({ user: { ...s.user, name } })),
     }),
     { name: "ilm-mate:session", skipHydration: true },
   ),
