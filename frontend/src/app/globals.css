@@ -10,6 +10,27 @@
   --font-mono: var(--font-mono);
   --font-heading: var(--font-sans);
 
+  /* Marketing + auth surfaces (tokens live on .mkt in components/marketing/marketing.css) */
+  --color-m-bg: var(--m-bg);
+  --color-m-card: var(--m-card);
+  --color-m-sunk: var(--m-sunk);
+  --color-m-ink: var(--m-ink);
+  --color-m-muted: var(--m-muted);
+  --color-m-faint: var(--m-faint);
+  --color-m-line: var(--m-line);
+  --color-m-line-strong: var(--m-line-strong);
+  --color-m-accent: var(--m-accent);
+  --color-m-accent-hover: var(--m-accent-hover);
+  --color-m-accent-fg: var(--m-accent-fg);
+  --color-m-accent-tint: var(--m-accent-tint);
+  --color-m-accent-text: var(--m-accent-text);
+  --color-m-bad: var(--m-bad);
+  --color-m-bad-tint: var(--m-bad-tint);
+  --color-m-opp: var(--m-opp);
+  --color-m-opp-tint: var(--m-opp-tint);
+  --shadow-m: var(--m-shadow);
+  --shadow-m-lg: var(--m-shadow-lg);
+
   /* Ilm-Mate palette */
   --color-canvas: var(--canvas);
   --color-elev: var(--elev);

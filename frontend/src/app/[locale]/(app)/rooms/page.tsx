@@ -178,7 +178,14 @@ function CreateRoomModal({ open, onClose, onCreated }: { open: boolean; onClose:
             className="w-full accent-[var(--brand)]"
           />
         </Field>
-        <Field label="Kirish">
+        <Field
+          label="Kirish"
+          hint={
+            visibility === "open"
+              ? "Ochiq xona moderator tekshirgach ro‘yxatda ko‘rinadi. Kamera kirganda doim o‘chiq turadi."
+              : "Faqat kod orqali kiriladi. Kamera kirganda doim o‘chiq turadi."
+          }
+        >
           <Segmented
             value={visibility}
             onChange={setVisibility}

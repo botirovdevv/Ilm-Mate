@@ -7,8 +7,22 @@ import { cn } from "@/lib/utils";
 
 export const THEME_KEY = "ilm-mate:theme";
 
-/** Runs before paint to avoid a theme flash. Dark is the default. */
-export const themeInitScript = `try{var t=localStorage.getItem("${THEME_KEY}");document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark")}catch(e){}`;
+/**
+ * Runs before paint to avoid a theme flash. Dark is the default for the app.
+ * data-theme-pref records an explicit choice ("light" | "dark" | "none"): marketing pages (/, /login, /register)
+ * are light unless it is "dark".
+ */
+export const themeInitScript = `try{var t=localStorage.getItem("${THEME_KEY}");var d=document.documentElement;var m=/^\\/((ru|en)\\/?)?(login|register)?\\/?$/.test(location.pathname);d.setAttribute("data-theme",t==="light"||(t!=="dark"&&m)?"light":"dark");d.setAttribute("data-theme-pref",t==="light"||t==="dark"?t:"none")}catch(e){}`;
+
+/** Stores an explicit theme choice and applies it to <html>. */
+export function applyTheme(next: "dark" | "light") {
+  const d = document.documentElement;
+  d.setAttribute("data-theme", next);
+  d.setAttribute("data-theme-pref", next);
+  try {
+    localStorage.setItem(THEME_KEY, next);
+  } catch {}
+}
 
 export function ThemeToggle({ className }: { className?: string }) {
   const t = useTranslations("common");
@@ -19,10 +33,7 @@ export function ThemeToggle({ className }: { className?: string }) {
   const toggle = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
-    document.documentElement.setAttribute("data-theme", next);
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {}
+    applyTheme(next);
   };
   return (
     <button

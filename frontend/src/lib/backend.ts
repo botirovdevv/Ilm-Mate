@@ -105,8 +105,12 @@ export async function chooseUsername(username: string, name?: string): Promise<A
 
 function goToLogin() {
   if (typeof window === "undefined") return;
-  const locale = window.location.pathname.split("/")[1] || "uz";
-  if (!window.location.pathname.endsWith("/login")) window.location.assign(`/${locale}/login`);
+  const parts = window.location.pathname.split("/").filter(Boolean);
+  // `localePrefix: "as-needed"`: the default locale has no prefix (/register, not /uz/register).
+  const locale = ["uz", "ru", "en"].includes(parts[0]) ? parts.shift()! : "uz";
+  // Public pages (landing, sign-in, sign-up) stay put when logged out.
+  if (parts.length === 0 || parts[0] === "login" || parts[0] === "register") return;
+  window.location.assign(`/${locale}/login`);
 }
 
 /** Returns the cached JWT; in development logs in the session user via dev-login; otherwise sends to /login. */

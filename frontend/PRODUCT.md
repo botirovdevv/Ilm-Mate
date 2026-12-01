@@ -32,7 +32,7 @@ Context: AKHU Hackathon, League 2, EdTech track, 24 hours. Judges check "does it
 - P2 (design-only mockups): leagues, tournaments, streak, badges, rooms, practice/mistakes notebook, progress map, teacher panel.
 - Stack: Next.js 16 + TypeScript + Tailwind v4 + shadcn/ui (base-nova), next-intl. Backend (Socket.IO + REST + Supabase) is built by a teammate; frontend runs on mock adapters until it is ready.
 - Terminology: Duel, Rated/Unrated, Reyting (start 1200), RD, XP, Liga, Duel Review, Notebook, Study Room, Community, Host. Titles: Yangi boshlovchi (<1000), O‘rganuvchi, Bilimdon, Ekspert, Usta, Katta usta, Grossmeyster (2000+).
-- Undecided: logo/brand mark.
+- Logo (user, 2026-12-02): green rounded "key" mark (darker bottom lip, like the chunky buttons) with a white open book made of two interlocked loops and a small crown on top, plus the "Ilm-Mate" rounded bold wordmark. Originals in `brand-source/`; app assets in `public/brand/` and `src/app/` (icon, apple-icon, favicon, opengraph-image). Use `Logo` / `LogoMark` / `Wordmark` from `src/components/brand/logo.tsx`.
 
 ## Brand Commitments
 - Name: **Ilm-Mate**.
