@@ -28,6 +28,8 @@ pnpm smoke:messages         # e2e: friends, DMs (live + pagination + unread), du
 pnpm smoke:leagues          # e2e: daily-duel notifications + remind, weekly XP, daily cap, weekly leaderboard, simulated week rollover
                             #   (start the server with LEAGUE_SWEEP_MS=2000 and pass the same env to test the server's job; otherwise the script runs it)
 pnpm smoke:notebooks        # e2e: notebook CRUD, PDF/TXT/DOCX/text uploads, type/size/quota limits, ask with citations, quiz, catalog/copy, delete
+pnpm smoke:communities      # e2e: communities: create/join/leave, closed + join requests, feed (posts, @mentions, reactions, comments),
+                            #   duel posts, leaderboard, roles, kick/ban, group-vs-group, notifications
 ```
 All smoke scripts take `BASE_URL=http://localhost:<port>`.
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
@@ -73,6 +75,9 @@ src/
     notebooks.ts        access rules, DTOs, quota (reserveSource), ingest (extract → chunk → embed), retrieval
                         (pgvector / keyword), ask() with citations + offline fallback, makeQuiz(), copyNotebook()
   routes/notebooks.ts   /api/notebooks REST (mounted from api.ts), multer upload
+  communities/communities.ts  communities: access rules (open/closed, roles, bans), DTOs, join requests, moderation,
+                        feed (posts, comments, reactions, @mentions, duel posts), member leaderboard, group-vs-group
+  routes/communities.ts /api/communities REST (mounted from api.ts); CommunityError → status + `{ error }`
   db/extensions.ts      CREATE EXTENSION vector (run by `pnpm db:push`)
 scripts/smoke-duel.ts   end-to-end duel test
 scripts/test-auth.ts    auth tests
@@ -81,6 +86,7 @@ scripts/smoke-daily.ts  daily duels: full play, per-question timeout, late answe
 scripts/smoke-messages.ts social layer between two users (pnpm smoke:messages)
 scripts/smoke-leagues.ts  daily-duel notifications/remind, weekly XP + cap, weekly leaderboard, week rollover (pnpm smoke:leagues)
 scripts/smoke-notebooks.ts AI Notebook end to end (pnpm smoke:notebooks); scripts/make-pdf.ts = tiny PDF writer for tests
+scripts/smoke-communities.ts communities end to end (pnpm smoke:communities)
 ```
 
 ## Rules that must not be broken
@@ -165,6 +171,29 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /notebooks/:id/ask | ✓ | readers, `{ question, kind?: plain\|simple\|example\|steps\|formulas, tutor? }` → NotebookAnswer `{ parts[{text, cite?}], citations[{n, sourceId, sourceName, chunkId, page, excerpt, score}], source: ai\|fallback, retrieval: vector\|keyword\|none }` |
 | POST | /notebooks/:id/quiz | ✓ | owner, `{ count 3–20, level? }` → 201 NotebookQuizInfo (`source` ai\|bank + full `questions`, like /ai/quiz), stored on the notebook; 409 `no_sources` |
 | DELETE | /notebooks/:id/quizzes/:qid | ✓ | owner |
+| GET | /communities?scope=all\|mine&q=&subject=&member=&limit= | opt | CommunityInfo[] (most members first). `mine` = member or pending; `member` = a username's communities |
+| POST | /communities | ✓ | `{ name 3–60, description?, subjectId, region?, visibility? open\|closed }` → 201 CommunityInfo (slug from the name, `-2`… on clash; I'm owner). 429 `too_many_communities` (10 owned) |
+| GET | /communities/:slug | opt | CommunityInfo (`myStatus` none/pending/member/banned, `myRole`, `pendingCount` for admins, `rating` = avg members' blitz rating in the subject) |
+| PATCH | /communities/:slug | ✓ | admin: `{ name?, description?, region?, visibility? }`; closed → open admits all pending requests |
+| DELETE | /communities/:slug | ✓ | owner only (cascades everything) |
+| POST | /communities/:slug/join | ✓ | open → member; closed → pending + `community` notification to every admin. 403 `banned`. Idempotent |
+| POST | /communities/:slug/leave | ✓ | leave or cancel my request; 409 `owner_cannot_leave` |
+| GET | /communities/:slug/members?status=member\|pending\|banned | opt | CommunityMember[] (owner, admins, then by date). pending/banned: admins only |
+| POST | /communities/:slug/members/:user/accept\|decline | ✓ | admin decides a join request (accept → notification); 404 `no_request` |
+| POST | /communities/:slug/members/:user/kick | ✓ | admin; admins only by the owner, never the owner (403 `forbidden`) |
+| POST / DELETE | /communities/:slug/members/:user/ban | ✓ | admin: ban (removes + blocks re-join, works on non-members too) / unban. Same hierarchy as kick |
+| POST | /communities/:slug/members/:user/role | ✓ | owner: `{ role: admin\|member }` (+ notification) |
+| GET | /communities/:slug/leaderboard?sort=rating\|weekly | opt | CommunityLeaderRow[]: blitz rating in the subject + this league week's XP (`league_members`) |
+| GET | /communities/:slug/posts?before=&limit= | opt | CommunityPostsPage newest first (`before` = post id). Closed: members only (403 `members_only`); banned → 403 `banned` |
+| POST | /communities/:slug/posts | ✓ | member: `{ text ≤2000, kind?: post\|announcement (admins) }` → 201 CommunityPost; @username mentions of members notify them. 20 posts+comments/min (429) |
+| DELETE | /communities/:slug/posts/:id | ✓ | author or admin (soft delete: `removed_at`/`removed_by`) |
+| POST | /communities/:slug/posts/:id/reactions | ✓ | member: `{ code: like\|fire\|clap\|idea }` toggles mine → updated CommunityPost |
+| GET / POST | /communities/:slug/posts/:id/comments | opt / ✓ | CommunityComment[] oldest first / member `{ text ≤1000 }` → 201 (post author + @mentions notified) |
+| DELETE | /communities/:slug/posts/:id/comments/:cid | ✓ | author or admin |
+| POST | /communities/:slug/challenges | ✓ | member: `{ subjectId? (community's), mode, rated?, text? }` → 201 CommunityPost kind `duel` with a fresh `/d/:code` challenge (same as POST /challenges) |
+| GET | /communities/:slug/battles | opt | CommunityBattle[] (sent + received, `incoming`) |
+| POST | /communities/:slug/battles | ✓ | admin: `{ rival: slug, subjectId? }` → 201; rival's admins notified; 409 `already_pending` (one per pair) |
+| POST | /communities/:slug/battles/:id/accept\|decline\|cancel | ✓ | rival admin accepts/declines (challenger's admins notified; accept posts an announcement to both feeds), challenger admin cancels; 409 `not_pending` |
 
 DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
 
@@ -182,11 +211,18 @@ Tables: `notebooks` (owner, title, subject, color, visibility private/friends/pu
 - **Quiz**: with AI, `generateQuiz()` over ~12k chars sampled evenly from the chunks → `Question`s (`nbq-…` ids, options a–d); without AI (or if it returns nothing) random approved bank questions of the subject, preferring `level`.
 - Not done: link sources (YouTube / web pages), collaborators, a background queue for large files (uploads are processed inside the request), re-embedding sources uploaded while AI was off.
 
+### Communities (PRD §5.6)
+Tables: `communities` (slug, subject, region, visibility open/closed, owner), `community_members` (PK community+user; `role` owner/admin/member, `status` member/pending/banned — leave/kick/decline delete the row, a ban keeps it), `community_posts` (kind post/announcement/duel, `challenge` jsonb for duel posts, soft delete), `community_comments` (soft delete), `community_reactions` (PK post+user+code), `community_battles` (from/to community, status pending/accepted/declined/cancelled).
+- Access: open = anyone joins and anyone (even logged out) reads feed/members/board; closed = join requests, everything members-only. Banned users can't read or re-join. Roles: owner (one, can't leave; deletes; promotes/demotes) > admin (requests, announcements, remove posts/comments, kick/ban members, edit, 5×5) > member (post, react, comment, duel post). Service errors are `CommunityError(status, code)`.
+- Notifications: one kind `community` (→ `/c/:slug`, `?tab=members` for requests, `?tab=tournaments` for 5×5): join request (to admins), accepted, @mention in a post/comment (members only, max 10), comment on my post, role change, 5×5 sent/accepted/declined. Helpers in `social/notifications.ts`.
+- Seed: the 4 frontend mock communities (`dtm-matematika`, `xorazm-fizika`, `11b-sinf` closed, `tarix-ixlosmandlari`) with demo members and two announcements, created once.
+- Not done: community chat (the UI has none; reuse `messages.ts` + `hub.ts` if added), live feed push (clients refetch; `community` notifications invalidate the caches), playing out a 5×5 battle (only the challenge handshake), scheduled events, ownership transfer.
+
 ## Socket.IO events
 See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`, `rematch.request|accept|decline {duelId}`, `challenge.wait|accept {code}`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`, `rematch.offered`, `rematch.declined`, `challenge.error`.
 
 Rematch: either player sends `rematch.request {duelId}` within 2 min of `duel.end`; the other gets `rematch.offered`; `rematch.accept` (or both requesting) starts a new duel with the same subject/mode/rated and sends `match.found` to both. Vs a bot the bot accepts immediately. `rematch.declined.reason`: declined / expired / unavailable (opponent offline, busy, or rematch already played).
 Social (server → client, sent to every tab of the user): `message.new` (ChatMessage, to both sender and recipient), `message.read` (`{ conversationId, readerId, peerId, at }`), `notification.new` (AppNotification). Sending is REST only. `:peer` in social routes accepts a user id or a username.
-Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at the end of a live duel; daily results are always unread), `daily_turn` (→ `/daily-duels`: challenged / opponent joined / opponent finished / reminder), `league` (→ `/league`: week-end promoted / demoted / stayed).
+Notification kinds: `friend_request`, `friend_accepted`, `duel_invite` (challenge link received → `/d/:code`), `rematch_missed` (opponent was offline/busy or the offer expired), `duel_result` (→ `/duel/:id/result`; stored already-read when the player was connected at the end of a live duel; daily results are always unread), `daily_turn` (→ `/daily-duels`: challenged / opponent joined / opponent finished / reminder), `league` (→ `/league`: week-end promoted / demoted / stayed), `community` (→ `/c/:slug`: join request / accepted / mention / comment / role / 5×5).
 
 Friend link: creator `POST /challenges`, then sends `challenge.wait {code}` from the duel page; the friend sends `challenge.accept {code}` → one duel (source `link`). The code is claimed atomically (single use). `challenge.error.reason`: not_found, expired, used, cancelled, own, not_owner, host_offline (creator isn't waiting), busy. Both events re-sync instead if the user already has a live duel.

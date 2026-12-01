@@ -113,6 +113,48 @@ const RESULT_TEXT: Record<"promoted" | "demoted" | "stayed", (p: { rank: number;
 export const notifyLeagueResult = (p: { userId: string; rank: number; xp: number; result: "promoted" | "demoted" | "stayed"; tierName: string; newTierName: string }) =>
   notify({ userId: p.userId, kind: "league", text: RESULT_TEXT[p.result](p), href: "/league" });
 
+// ---------- Communities (PRD §5.6) ----------
+type CommunityRef = { slug: string; name: string };
+const communityHref = (c: CommunityRef, tab?: string) => `/c/${c.slug}${tab ? `?tab=${tab}` : ""}`;
+
+/** To each admin of a closed community: someone asked to join. */
+export const notifyCommunityJoinRequest = (to: string, from: UserRef, c: CommunityRef) =>
+  notify({ userId: to, kind: "community", text: `${from.username} «${c.name}» guruhiga qo‘shilish so‘rovini yubordi`, href: communityHref(c, "members"), actorId: from.id });
+
+export const notifyCommunityAccepted = (to: string, by: UserRef, c: CommunityRef) =>
+  notify({ userId: to, kind: "community", text: `«${c.name}» guruhiga qabul qilindingiz`, href: communityHref(c), actorId: by.id });
+
+export const notifyCommunityMention = (to: string, from: UserRef, c: CommunityRef, where: "post" | "comment") =>
+  notify({
+    userId: to,
+    kind: "community",
+    text: `${from.username} «${c.name}» guruhida ${where === "post" ? "postda" : "izohda"} sizni eslatdi`,
+    href: communityHref(c),
+    actorId: from.id,
+  });
+
+export const notifyCommunityComment = (to: string, from: UserRef, c: CommunityRef) =>
+  notify({ userId: to, kind: "community", text: `${from.username} «${c.name}» guruhidagi postingizga izoh yozdi`, href: communityHref(c), actorId: from.id });
+
+export const notifyCommunityRole = (to: string, by: UserRef, c: CommunityRef, role: "admin" | "member") =>
+  notify({
+    userId: to,
+    kind: "community",
+    text: role === "admin" ? `Siz «${c.name}» guruhida admin bo‘ldingiz` : `«${c.name}» guruhida adminlik olib tashlandi`,
+    href: communityHref(c),
+    actorId: by.id,
+  });
+
+/** Group-vs-group: to the rival community's admins (sent) or to the challenger's admins (accepted / declined). */
+export function notifyCommunityBattle(to: string, by: UserRef, from: CommunityRef, rival: CommunityRef, what: "sent" | "accepted" | "declined") {
+  const text = {
+    sent: `«${from.name}» guruhi «${rival.name}» guruhini 5×5 bellashuvga chaqirdi`,
+    accepted: `«${rival.name}» guruhi 5×5 chaqiruvingizni qabul qildi`,
+    declined: `«${rival.name}» guruhi 5×5 chaqiruvingizni rad etdi`,
+  }[what];
+  return notify({ userId: to, kind: "community", text, href: communityHref(what === "sent" ? rival : from, "tournaments"), actorId: by.id });
+}
+
 const OUTCOME: Record<DuelOutcome, string> = { win: "G‘alaba", loss: "Mag‘lubiyat", draw: "Durang" };
 
 /**

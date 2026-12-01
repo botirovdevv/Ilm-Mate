@@ -79,6 +79,41 @@ async function main() {
     }
   }
 
+  // Communities (same slugs as the frontend mock). Created once; existing ones are left as they are.
+  const ids = new Map((await db.select({ id: schema.users.id, username: schema.users.username }).from(schema.users)).map((u) => [u.username, u.id]));
+  const demo = DEMO.map(([u]) => u);
+  const HOUR = 3_600_000;
+  const COMMUNITIES = [
+    { slug: "dtm-matematika", name: "DTM Matematika 2027", description: "Har kuni kechki fokus room, haftalik ichki turnir va xatolar tahlili.", subjectId: "math", region: null, visibility: "open" as const, owner: "jasur_dtm", members: demo.slice(0, 10),
+      posts: [
+        { by: "jasur_dtm", kind: "announcement" as const, text: "Shanba 20:00 — ichki Arena turniri (Blitz, 60 daqiqa).", ago: 6 * HOUR },
+        { by: "jasur_dtm", kind: "announcement" as const, text: "Yangi notebook: «Logarifmlar — 50 savol» qo‘shildi.", ago: 48 * HOUR },
+        { by: "nilu_math", kind: "post" as const, text: "Kim bugun DTM variantini ishladi? 3-qismdagi 27-masala qiziq ekan.", ago: 3 * HOUR },
+      ] },
+    { slug: "xorazm-fizika", name: "Xorazm fiziklari", description: "Olimpiadaga tayyorlanayotgan Xorazm o‘quvchilari.", subjectId: "physics", region: "Xorazm", visibility: "open" as const, owner: "otabek56", members: demo.slice(5, 12), posts: [] },
+    { slug: "11b-sinf", name: "11-B sinf", description: "Sinf ichki duellari va o‘qituvchi topshiriqlari.", subjectId: "uzlang", region: null, visibility: "closed" as const, owner: "jasur_dtm", members: demo.slice(0, 8), posts: [] },
+    { slug: "tarix-ixlosmandlari", name: "Tarix ixlosmandlari", description: "O‘zbekiston tarixi bo‘yicha savol-javob va duellar.", subjectId: "history", region: null, visibility: "open" as const, owner: "azamat64", members: demo.slice(6, 12), posts: [] },
+  ];
+  let newCommunities = 0;
+  for (const c of COMMUNITIES) {
+    const ownerId = ids.get(c.owner)!;
+    const [row] = await db
+      .insert(schema.communities)
+      .values({ slug: c.slug, name: c.name, description: c.description, subjectId: c.subjectId, region: c.region, visibility: c.visibility, ownerId })
+      .onConflictDoNothing()
+      .returning();
+    if (!row) continue;
+    newCommunities++;
+    const members = [...new Set([c.owner, ...c.members])];
+    await db.insert(schema.communityMembers).values(
+      members.map((u) => ({ communityId: row.id, userId: ids.get(u)!, role: u === c.owner ? ("owner" as const) : ("member" as const), status: "member" as const })),
+    );
+    for (const p of c.posts) {
+      await db.insert(schema.communityPosts).values({ communityId: row.id, authorId: ids.get(p.by)!, kind: p.kind, text: p.text, createdAt: new Date(Date.now() - p.ago) });
+    }
+  }
+  if (newCommunities) console.log(`Seeded ${newCommunities} communities.`);
+
   const [{ count }] = await db.execute<{ count: string }>(sql`select count(*)::text as count from questions`).then((r) => r.rows);
   console.log(`Seeded: ${count} questions, ${people.length} users (incl. ${BOTS.length} bots).`);
   await pool.end();

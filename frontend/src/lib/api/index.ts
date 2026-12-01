@@ -427,15 +427,8 @@ export function createRoom(input: { name: string; type: RoomType; subjectId: str
   return code;
 }
 
-// ---------- Communities & tournaments ----------
-export function useJoinedCommunities() {
-  return useDb((s) => s.joinedCommunities);
-}
-export function toggleCommunity(slug: string) {
-  db().set((s) => ({
-    joinedCommunities: s.joinedCommunities.includes(slug) ? s.joinedCommunities.filter((x) => x !== slug) : [...s.joinedCommunities, slug],
-  }));
-}
+// ---------- Communities (./communities.ts: real REST or mock DB) & tournaments ----------
+export * from "./communities";
 export function useTournamentRegs() {
   return useDb((s) => s.tournamentRegs);
 }
