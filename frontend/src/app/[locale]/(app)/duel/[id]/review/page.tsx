@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "@/i18n/navigation";
-import { getDuelRecord, type DuelRecord } from "@/lib/realtime/duel-records";
+import { fetchDuelRecord, type DuelRecord } from "@/lib/realtime/duel-records";
 import { PressKey, pressKey } from "@/components/game/press-key";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { MathText } from "@/components/game/math-text";
@@ -54,7 +54,10 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    const r = getDuelRecord(id) ?? null;
+    let alive = true;
+    void fetchDuelRecord(id).then((found) => {
+    if (!alive) return;
+    const r = found ?? null;
     setRecord(r);
     if (r) {
       // Open the first key moment by default — that's where the duel was decided.
@@ -62,6 +65,10 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
       setActive(k >= 0 ? k : 0);
       setFriendSent(friendStatus(r.opponent.id) !== undefined);
     }
+    });
+    return () => {
+      alive = false;
+    };
   }, [id]);
   useEffect(() => () => {
     if (timer.current) clearInterval(timer.current);

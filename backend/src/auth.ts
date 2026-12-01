@@ -1,0 +1,46 @@
+// Auth: short-lived JWT carrying the user id. Dev login creates users on the fly.
+// TODO(next dev): add Telegram Login Widget / phone OTP / Google (PRD §2.2) and issue the same JWT.
+import type { NextFunction, Request, Response } from "express";
+import jwt from "jsonwebtoken";
+import { config } from "./config.js";
+
+export interface AuthUser {
+  id: string;
+  username: string;
+}
+
+export function signToken(user: AuthUser) {
+  return jwt.sign({ sub: user.id, username: user.username }, config.JWT_SECRET, { expiresIn: "30d" });
+}
+
+export function verifyToken(token: string): AuthUser | null {
+  try {
+    const p = jwt.verify(token, config.JWT_SECRET) as { sub: string; username: string };
+    return { id: p.sub, username: p.username };
+  } catch {
+    return null;
+  }
+}
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      user?: AuthUser;
+    }
+  }
+}
+
+/** Attaches req.user when a valid Bearer token is present. */
+export function authOptional(req: Request, _res: Response, next: NextFunction) {
+  const h = req.headers.authorization;
+  if (h?.startsWith("Bearer ")) req.user = verifyToken(h.slice(7)) ?? undefined;
+  next();
+}
+
+export function authRequired(req: Request, res: Response, next: NextFunction) {
+  authOptional(req, res, () => {
+    if (!req.user) return res.status(401).json({ error: "unauthorized" });
+    next();
+  });
+}

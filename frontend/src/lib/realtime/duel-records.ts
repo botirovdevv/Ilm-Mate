@@ -42,3 +42,16 @@ export function getDuelRecord(id: string): DuelRecord | undefined {
 export function listDuelRecords(): DuelRecord[] {
   return [...readAll(), ...SEED_DUELS].sort((a, b) => b.finishedAt - a.finishedAt);
 }
+
+/** Local/seeded record first; in real-backend mode fall back to GET /api/duels/:id. */
+export async function fetchDuelRecord(id: string): Promise<DuelRecord | undefined> {
+  const local = getDuelRecord(id);
+  if (local) return local;
+  const { USE_BACKEND, apiGet } = await import("@/lib/backend");
+  if (!USE_BACKEND) return undefined;
+  try {
+    return await apiGet<DuelRecord>(`/duels/${id}`);
+  } catch {
+    return undefined;
+  }
+}

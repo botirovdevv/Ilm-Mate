@@ -6,7 +6,7 @@ import { animate, motion } from "motion/react";
 import { RotateCcw, Share2, Swords, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "@/i18n/navigation";
-import { getDuelRecord, type DuelRecord } from "@/lib/realtime/duel-records";
+import { fetchDuelRecord, type DuelRecord } from "@/lib/realtime/duel-records";
 import { pressKey } from "@/components/game/press-key";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { friendStatus, sendFriendRequest } from "@/lib/api";
@@ -20,9 +20,16 @@ export default function DuelResultPage({ params }: { params: Promise<{ id: strin
   const [friendSent, setFriendSent] = useState(false);
 
   useEffect(() => {
-    const r = getDuelRecord(id) ?? null;
-    setRecord(r);
-    if (r) setFriendSent(friendStatus(r.opponent.id) !== undefined);
+    let alive = true;
+    void fetchDuelRecord(id).then((found) => {
+      if (!alive) return;
+      const r = found ?? null;
+      setRecord(r);
+      if (r) setFriendSent(friendStatus(r.opponent.id) !== undefined);
+    });
+    return () => {
+      alive = false;
+    };
   }, [id]);
 
   if (record === undefined) return null;

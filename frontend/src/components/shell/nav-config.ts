@@ -61,7 +61,7 @@ export const NAV_SECTIONS: NavSection[] = [
     groups: [
       [
         { key: "play-online", label: "Duel o‘ynash", href: "/play", icon: Swords, color: "#e8a33d" },
-        { key: "play-bot", label: "Bot bilan o‘ynash", href: "/duel/live?subject=math&mode=blitz&rated=0", icon: Bot, color: "#6aa6ff" },
+        { key: "play-bot", label: "Bot bilan o‘ynash", href: "/duel/live?subject=math&mode=blitz&rated=0&bot=1", icon: Bot, color: "#6aa6ff" },
         { key: "daily", label: "Kunlik duellar", href: "/daily-duels", icon: CalendarClock, color: "#7fb04a", badge: 2 },
       ],
       [
@@ -127,8 +127,12 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/settings",
     icon: MoreHorizontal,
     color: "#bab9b7",
-    match: ["/teacher", "/admin", "/mod", "/settings", "/notifications"],
+    match: ["/teacher", "/admin", "/mod", "/settings", "/notifications", "/rooms", "/communities", "/c/"],
     groups: [
+      [
+        { key: "rooms-o", label: "Study Room’lar", href: "/rooms", icon: Video, color: "#5fb4a2" },
+        { key: "communities-o", label: "Guruhlar", href: "/communities", icon: UsersRound, color: "#e8a33d" },
+      ],
       [
         { key: "teacher", label: "O‘qituvchi paneli", href: "/teacher", icon: ClipboardList, color: "#4b9bea" },
         { key: "mod", label: "Moderatsiya", href: "/mod", icon: FileWarning, color: "#fa6a5b" },

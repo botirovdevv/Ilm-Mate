@@ -122,7 +122,7 @@ export default function LandingPage() {
             Ilm-Mate — istalgan fan bo‘yicha tengdoshingiz bilan jonli test-duel, har fan uchun reyting va duel’dan keyin birgalikdagi tahlil. O‘zbek tilida, DTM va milliy sertifikat bilan.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Link href="/duel/live?subject=math&mode=blitz&rated=0" className={pressKey({ tone: "primary", size: "xl" })}>
+            <Link href="/duel/live?subject=math&mode=blitz&rated=0&bot=1" className={pressKey({ tone: "primary", size: "xl" })}>
               <Swords /> Demo duel (bot bilan)
             </Link>
             <Link href="/home" className={pressKey({ tone: "plain", size: "xl" })}>

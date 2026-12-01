@@ -1,0 +1,77 @@
+# Ilm-Mate backend — instructions for Claude / developers
+
+Real-time quiz-duel server for the Ilm-Mate EdTech app (Uzbek "chess.com for learning").
+Spec: the team PRD (sections referenced as "PRD §x.y" in code comments). Frontend lives in `../frontend`.
+
+## Stack
+- Node.js (ESM) + TypeScript 7, run with `tsx` in dev
+- Express 5 (REST under `/api`) + Socket.IO 4 (duels) on one HTTP server — `src/index.ts`
+- PostgreSQL + Drizzle ORM (`src/db/schema.ts`), migrations via `drizzle-kit push`
+- Glicko-2 ratings (`glicko2` package) — `src/rating/glicko.ts`
+- AI via OpenAI Chat Completions (`src/ai/openai.ts`); without `OPENAI_API_KEY` every AI call returns a deterministic fallback
+- Package manager: **pnpm**
+
+## Commands
+```bash
+cp .env.example .env        # then set DATABASE_URL / JWT_SECRET
+pnpm install
+pnpm db:push                # create/alter tables from src/db/schema.ts
+pnpm db:seed                # questions + demo users + bots (idempotent)
+pnpm dev                    # http://localhost:4000  (REST: /api, Socket.IO on the same port)
+pnpm typecheck
+pnpm smoke                  # e2e: two users play a full duel over Socket.IO (server must be running)
+```
+Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
+
+## Layout
+```
+src/
+  index.ts              Express + Socket.IO bootstrap
+  config.ts             env (zod-validated)
+  auth.ts               JWT sign/verify, authOptional/authRequired middleware
+  contract/             events.ts + domain.ts — SHARED with frontend/src/lib/types (keep identical!)
+  db/                   schema.ts, index.ts (pool + drizzle), seed.ts, questions-data.ts (seed bank)
+  realtime/
+    socket.ts           handshake auth (auth.token = JWT), per-user rooms `user:<id>`, event routing
+    matchmaker.ts       in-memory queue, rating window ±75 → +50/5 s → ±400, bot after 25 s
+    duel.ts             Duel class: server clock, scoring, winner rules, Glicko-2, persistence
+    data.ts             player summaries, question picker (PRD §4.5), bot selection
+  rating/glicko.ts      Glicko-2 wrapper (min RD 50, provisional RD > 110)
+  routes/api.ts         all REST endpoints
+  ai/openai.ts          explainAnswer(), generateQuiz()
+scripts/smoke-duel.ts   end-to-end duel test
+```
+
+## Rules that must not be broken
+1. **The server is authoritative** (PRD §4.11): timer deadlines, question order and scoring are computed here. `question.show` never includes the correct answer; it is sent only in `question.result` after the question closes.
+2. **Contract**: `src/contract/events.ts` must stay byte-identical (except the first comment line and `.js` import suffix) with `frontend/src/lib/types/events.ts`. Change both together. Check with:
+   `diff <(tail -n +2 src/contract/events.ts | sed 's|domain.js|domain|') ../frontend/src/lib/types/events.ts`
+3. Events are emitted **per user perspective**: each player receives `me`/`opponent` from their own side.
+4. Bot duels are always unrated. Rated + human-vs-human only updates `ratings` and inserts `rating_history`.
+5. One live duel per user (`activeDuels`). A `queue.join` while in a duel re-syncs (page refresh) instead of queueing.
+6. ESM: relative imports need the `.js` suffix.
+
+## Auth
+`POST /api/auth/dev-login {username}` creates/returns a user and a 30-day JWT (demo only). Socket.IO clients pass it as `io(url, { auth: { token } })`; REST as `Authorization: Bearer <token>`. Real login (Telegram widget / phone OTP / Google) is TODO — issue the same JWT.
+
+## REST endpoints (`/api`)
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| GET | /health | – | `{ ok, ai }` |
+| POST | /auth/dev-login | – | `{ username, name?, region? }` → `{ token, user }` |
+| GET | /me | ✓ | user + `ratings[]` (with `history` last 30) |
+| GET | /users/:username | – | same shape as /me |
+| GET | /users/:username/duels?limit= | – | array of DuelRecord (newest first) |
+| GET | /duels/:id | opt | DuelRecord from the viewer's perspective (Review/Result screens) |
+| GET | /duels/:id/comments | – | review comments |
+| POST | /duels/:id/comments | ✓ | `{ questionId, text }` |
+| GET | /leaderboard?subject&mode&scope&region&limit | opt | provisional (RD>110) and bots excluded |
+| GET/POST/DELETE | /friends, /friends/:username, /friends/:username/accept | ✓ | pending/accepted |
+| POST | /reports | ✓ | 3 reports on a question pull it from duels |
+| POST | /ai/explain | opt | `{ questionId, picked }` → `{ text, source: "ai" \| "fallback" }` |
+| POST | /ai/quiz | opt | `{ subjectId, count, sourceText? }` → AI questions or random bank questions |
+
+DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
+
+## Socket.IO events
+See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`.

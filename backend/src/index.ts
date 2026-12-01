@@ -1,0 +1,20 @@
+// Ilm-Mate backend entry: Express REST (/api) + Socket.IO (duels) on one HTTP server.
+import { createServer } from "node:http";
+import express from "express";
+import cors from "cors";
+import { config, corsOrigins } from "./config.js";
+import { api } from "./routes/api.js";
+import { createRealtime } from "./realtime/socket.js";
+
+const app = express();
+app.use(cors({ origin: corsOrigins, credentials: true }));
+app.use(express.json({ limit: "2mb" }));
+app.use("/api", api);
+app.get("/", (_req, res) => res.json({ name: "ilm-mate-backend", api: "/api", socket: "socket.io" }));
+
+const http = createServer(app);
+createRealtime(http);
+
+http.listen(config.PORT, () => {
+  console.log(`ilm-mate backend on http://localhost:${config.PORT} (cors: ${corsOrigins.join(", ")})`);
+});

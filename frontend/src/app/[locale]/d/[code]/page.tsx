@@ -25,7 +25,7 @@ export default function DuelLinkPage({ params }: { params: Promise<{ code: strin
           <p className="tabular text-[12px] text-fg-faint">Kod: {code}</p>
         </div>
         <div className="space-y-2">
-          <Link href="/duel/live?subject=math&mode=blitz&rated=0" className={pressKey({ tone: "primary", size: "xl", block: true })}>
+          <Link href="/duel/live?subject=math&mode=blitz&rated=0&bot=1" className={pressKey({ tone: "primary", size: "xl", block: true })}>
             <Swords /> Qabul qilish
           </Link>
           <Link href="/login" className={pressKey({ tone: "plain", size: "lg", block: true })}>

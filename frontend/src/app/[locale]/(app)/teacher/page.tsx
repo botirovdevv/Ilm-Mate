@@ -1,5 +1,7 @@
 "use client";
 
+import { Dropdown } from "@/components/kit/dropdown";
+
 import { useState } from "react";
 import { ChevronDown, DoorOpen, FileUp, Plus, Swords, Trophy } from "lucide-react";
 import { toast } from "sonner";
@@ -40,17 +42,19 @@ export default function TeacherPage() {
         <>
           {/* Class picker */}
           <div className="flex gap-2">
-            <label className="relative flex h-14 min-w-0 flex-1 items-center gap-2.5 rounded-md bg-key px-4 text-[17px] font-bold text-fg shadow-[0_3px_0_var(--key-lip)]">
+            <Dropdown
+              value={cls.id}
+              onChange={setSelected}
+              ariaLabel="Sinf"
+              chevron={false}
+              options={classes.map((c) => ({ value: c.id, label: c.name, icon: <SubjectDot subjectId={c.subjectId} className="size-2.5" /> }))}
+              className="relative flex h-14 min-w-0 flex-1 items-center gap-2.5 rounded-md bg-key px-4 text-[17px] font-bold text-fg shadow-[0_3px_0_var(--key-lip)]"
+            >
               <SubjectDot subjectId={cls.subjectId} className="size-3" />
               <span className="truncate">{cls.name}</span>
               <span className="text-[13px] font-semibold text-fg-muted">{subjectName(cls.subjectId)}</span>
               <ChevronDown className="ml-auto size-5 shrink-0 text-fg-muted" />
-              <select value={cls.id} onChange={(e) => setSelected(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Sinf">
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </label>
+            </Dropdown>
             <PressKey tone="plain" size="xl" className="w-14 shrink-0 px-0" aria-label="Sinf yaratish" onClick={() => setCreating(true)}>
               <Plus className="!size-6" />
             </PressKey>

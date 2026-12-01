@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Bell, ChevronDown, Mail, Search, Settings, Users } from "lucide-react";
+import { Bell, Mail, Search, Settings, Users } from "lucide-react";
 import { Link, usePathname } from "@/i18n/navigation";
 import { Logo } from "@/components/brand/logo";
 import { PlayerAvatar } from "@/components/game/player-avatar";
@@ -9,7 +9,7 @@ import { useSession } from "@/lib/stores/session-store";
 import { cn } from "@/lib/utils";
 import { NAV_SECTIONS, type NavSection } from "./nav-config";
 
-const PRIMARY = ["play", "practice", "learn"];
+const SIDEBAR_SECTIONS = ["play", "practice", "learn", "other"];
 import { ThemeToggle } from "./theme-toggle";
 import { useCommand } from "./command-store";
 
@@ -37,7 +37,6 @@ export function AppSidebar() {
     closeTimer.current = setTimeout(() => setOpen(null), 120);
   };
 
-  const [more, setMore] = useState(false);
 
   return (
     <aside className="sticky top-0 z-40 hidden h-dvh w-[184px] shrink-0 flex-col bg-sidebar lg:flex" onMouseLeave={hide}>
@@ -47,7 +46,7 @@ export function AppSidebar() {
 
       <nav className="flex-1 space-y-0.5 px-2" aria-label="Asosiy menyu">
 
-        {NAV_SECTIONS.filter((s) => PRIMARY.includes(s.key) || more).map((s) => {
+        {NAV_SECTIONS.filter((s) => SIDEBAR_SECTIONS.includes(s.key)).map((s) => {
           const Icon = s.icon;
           const active = sectionActive(pathname, s);
           const isOpen = open === s.key;
@@ -99,14 +98,6 @@ export function AppSidebar() {
             </div>
           );
         })}
-        <button
-          onClick={() => setMore((v) => !v)}
-          onMouseEnter={() => setOpen(null)}
-          className="flex h-12 w-full items-center gap-3 rounded-md px-3 text-[17px] font-bold text-fg-muted transition-colors hover:bg-black/20 hover:text-fg"
-        >
-          <ChevronDown className={cn("size-6 transition-transform", more && "rotate-180")} />
-          {more ? "Kamroq" : "Ko‘proq"}
-        </button>
       </nav>
 
       <div className="px-2 pb-1">

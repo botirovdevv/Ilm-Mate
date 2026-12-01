@@ -1,19 +1,15 @@
 # Ilm-Mate — backend
 
-Bu papka backend uchun (NestJS / Express yoki FastAPI + Socket.IO + Supabase/PostgreSQL), PRD §9.4 ga ko‘ra.
+Node.js + TypeScript · Express (REST `/api`) · Socket.IO (real-time duels) · PostgreSQL + Drizzle · Glicko-2.
 
-## Frontend bilan kontrakt
-- Real-time duel hodisalari (Socket.IO, `duel:<id>` kanali): `frontend/src/lib/types/events.ts`
-- Ma’lumot tiplari (savol, o‘yinchi, rejimlar): `frontend/src/lib/types/domain.ts`
-- Frontend hozir mock rejimida ishlaydi. Haqiqiy serverga ulash uchun `frontend/.env.local`:
-
-```
-NEXT_PUBLIC_USE_MOCK=0
-NEXT_PUBLIC_SOCKET_URL=http://localhost:4000
-NEXT_PUBLIC_API_URL=http://localhost:4000/api
+```bash
+cp .env.example .env     # DATABASE_URL, JWT_SECRET
+pnpm install
+pnpm db:push && pnpm db:seed
+pnpm dev                 # http://localhost:4000
+pnpm smoke               # two users play a full duel (server must be running)
 ```
 
-## Muhim qoidalar (PRD §4.11)
-- Taymer, savollar tartibi va ball hisobi faqat serverda.
-- `question.show` da javob yuborilmaydi; to‘g‘ri javob `question.result` da keladi.
-- `question.show.deadline` — server vaqti (epoch ms), mijoz faqat ko‘rsatadi.
+- Developer/Claude guide: [CLAUDE.md](CLAUDE.md) — stack, rules, endpoints, events
+- Status and next steps: [HANDOFF.md](HANDOFF.md)
+- Contract shared with the frontend: `src/contract/events.ts` ⇄ `../frontend/src/lib/types/events.ts`

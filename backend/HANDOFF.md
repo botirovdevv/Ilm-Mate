@@ -1,0 +1,44 @@
+# Backend handoff — status and next steps
+
+Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoints).
+
+## Done and verified
+- PostgreSQL schema (11 tables) + idempotent seed: 34 questions (4 subjects), 12 demo users, 4 bot users, ratings for every subject × mode.
+- Dev auth (JWT), REST: profile/ratings, duel history, full duel record for Review, leaderboard (region/friends scopes), friends, review comments, reports.
+- Real-time duels over Socket.IO, server-authoritative:
+  - matchmaking window ±75 → ±400, bot fallback after 25 s, `vsBot` for an instant bot game;
+  - question picking by average rating, easy → hard, max 3 per topic, avoids questions seen in 30 days;
+  - Bullet scoring (100 + speed bonus) and Blitz/Rapid scoring with "Ishonchim komil" ±0.5 (2 per duel);
+  - winner rules (points → time on correct answers → draw if < 2 s), resign, tab-switch counter;
+  - Glicko-2 update + rating history + XP + question answer counters in one transaction;
+  - refresh/reconnect re-sync (`queue.join` during a live duel resends `match.found` + current question).
+- AI endpoints with OpenAI and offline fallbacks (`/ai/explain`, `/ai/quiz`).
+- `pnpm smoke` passes: two users matched, 7 questions, ratings 1386→1364 / 1412→1434, record readable via REST.
+
+## Not done yet (priority order)
+1. **Frontend integration** (the frontend still runs on its mock layer):
+   - A transport already exists: `frontend/src/lib/realtime/socket.ts` (`SocketDuelTransport`) and the factory `frontend/src/lib/realtime/index.ts` picks it when `NEXT_PUBLIC_USE_MOCK=0` and `NEXT_PUBLIC_SOCKET_URL` are set. It needs the JWT: pass `token` from a login.
+   - Add a frontend auth step: call `POST /api/auth/dev-login`, store `token` + user (e.g. extend `frontend/src/lib/stores/session-store.ts`).
+   - `frontend/src/app/[locale]/duel/live/page.tsx` sends `queue.join`; add `vsBot: true` when the URL has `bot=1`.
+   - Result/Review read `getDuelRecord()` from localStorage (`frontend/src/lib/realtime/duel-records.ts`); in real mode fetch `GET /api/duels/:id` instead.
+   - Profile/leaderboard/home read mock hooks in `frontend/src/lib/api/index.ts`; swap their implementations for `fetch` calls to the endpoints above (keep hook names so screens don't change).
+2. **Real login** (PRD §2.2): Telegram Login Widget, phone OTP, Google → issue the same JWT.
+3. **Persistence of the rest of the product** (currently only in the frontend mock DB): messages, notebooks (+ file upload, pgvector RAG per PRD §6.7), rooms (+ LiveKit), communities, leagues/XP weeks, tournaments, notifications, teacher classes/assignments, moderation queue.
+4. **Scale-out**: matchmaker queue and `activeDuels` are in-memory → move to Redis if running more than one instance.
+5. **Anti-cheat signals** (PRD §4.11): tab switches are stored; add the statistical checks and the "suspicious" flag on results.
+6. Daily (async) duels, rematch (`rematch.request`), friend challenges via link (`/d/:code`).
+
+## Deployment notes (Oracle Cloud VM planned)
+- Node 20+ and PostgreSQL on the VM; run `pnpm build && pnpm start` under PM2 (or systemd).
+- Put Nginx in front with HTTPS (needed: the Vercel frontend is HTTPS, browsers block ws:// from https pages). Proxy both `/api` and `/socket.io` (WebSocket upgrade headers).
+- Env: `DATABASE_URL`, `JWT_SECRET` (long random), `CORS_ORIGIN=https://<vercel-domain>`, `OPENAI_API_KEY` (optional).
+- Frontend env on Vercel: `NEXT_PUBLIC_USE_MOCK=0`, `NEXT_PUBLIC_SOCKET_URL=https://<api-domain>`, `NEXT_PUBLIC_API_URL=https://<api-domain>/api`.
+
+## Frontend integration — progress (2026-12-01, end of session)
+- Added `frontend/src/lib/backend.ts` (dev-login → JWT cached in localStorage, `apiGet`/`apiPost`).
+- Duel page connects with the JWT and sends `vsBot` when the URL has `bot=1` (all "Bot bilan" links now add it).
+- Result/Review use `fetchDuelRecord()` → local record or `GET /api/duels/:id`.
+- Enable real mode: `frontend/.env.local` = `NEXT_PUBLIC_USE_MOCK=0`, `NEXT_PUBLIC_SOCKET_URL=http://localhost:4000`, `NEXT_PUBLIC_API_URL=http://localhost:4000/api`, then restart `pnpm dev`.
+- NOT yet verified in a browser end-to-end (the backend side is verified by `pnpm smoke`). First task: run both servers, play `/duel/live?subject=math&mode=blitz&rated=0&bot=1`, check result + review load from the API.
+- `/d/[code]` "Qabul qilish" currently starts a bot game (friend link matching is not implemented on the backend).
+- Profile/home/leaderboard still use the mock hooks in `frontend/src/lib/api/index.ts`.

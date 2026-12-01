@@ -1,0 +1,174 @@
+// Database schema (PRD §9.2). Drizzle ORM + PostgreSQL.
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  username: text("username").notNull().unique(),
+  name: text("name").notNull(),
+  avatarColor: text("avatar_color").notNull().default("#3f8a24"),
+  region: text("region"),
+  school: text("school"),
+  role: text("role", { enum: ["student", "teacher", "moderator", "admin", "bot"] }).notNull().default("student"),
+  birthYear: integer("birth_year"),
+  xp: integer("xp").notNull().default(0),
+  streak: integer("streak").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSeen: timestamp("last_seen", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Glicko-2 rating per (user, subject, mode). PRD §4.8 */
+export const ratings = pgTable(
+  "ratings",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    subjectId: text("subject_id").notNull(),
+    mode: text("mode").notNull(),
+    rating: real("rating").notNull().default(1200),
+    rd: real("rd").notNull().default(350),
+    vol: real("vol").notNull().default(0.06),
+    games: integer("games").notNull().default(0),
+    wins: integer("wins").notNull().default(0),
+    losses: integer("losses").notNull().default(0),
+    draws: integer("draws").notNull().default(0),
+    peak: real("peak").notNull().default(1200),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.subjectId, t.mode] }), index("ratings_board_idx").on(t.subjectId, t.mode, t.rating)],
+);
+
+export const ratingHistory = pgTable(
+  "rating_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    subjectId: text("subject_id").notNull(),
+    mode: text("mode").notNull(),
+    rating: real("rating").notNull(),
+    duelId: uuid("duel_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("rating_history_user_idx").on(t.userId, t.subjectId, t.mode, t.createdAt)],
+);
+
+/** PRD §3.4 question model. `correctAnswer` never leaves the server during a duel. */
+export const questions = pgTable(
+  "questions",
+  {
+    id: text("id").primaryKey(),
+    subjectId: text("subject_id").notNull(),
+    topic: text("topic").notNull(),
+    type: text("type").notNull().default("mcq"),
+    stem: text("stem").notNull(),
+    options: jsonb("options").$type<{ id: string; text: string }[]>().notNull(),
+    correctAnswer: jsonb("correct_answer").$type<string[]>().notNull(),
+    explanation: text("explanation").notNull().default(""),
+    distractorNotes: jsonb("distractor_notes").$type<Record<string, string>>(),
+    difficultyRating: real("difficulty_rating").notNull().default(1200),
+    difficultyLabel: text("difficulty_label").notNull().default("medium"),
+    avgTimeSec: real("avg_time_sec").notNull().default(35),
+    timesAnswered: integer("times_answered").notNull().default(0),
+    timesCorrect: integer("times_correct").notNull().default(0),
+    source: text("source").notNull().default("platform"),
+    authorId: uuid("author_id"),
+    status: text("status", { enum: ["draft", "pending", "approved", "rejected", "archived"] }).notNull().default("approved"),
+    reportCount: integer("report_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("questions_subject_idx").on(t.subjectId, t.status, t.difficultyRating)],
+);
+
+export const duels = pgTable("duels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  mode: text("mode").notNull(),
+  subjectId: text("subject_id").notNull(),
+  rated: boolean("rated").notNull(),
+  status: text("status", { enum: ["waiting", "active", "finished", "aborted"] }).notNull().default("active"),
+  source: text("source", { enum: ["quick", "friend", "link", "notebook", "bot", "tournament"] }).notNull().default("quick"),
+  reason: text("reason"),
+  winnerId: uuid("winner_id"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+});
+
+export const duelPlayers = pgTable(
+  "duel_players",
+  {
+    duelId: uuid("duel_id").notNull().references(() => duels.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    seat: integer("seat").notNull(), // 0 | 1
+    score: real("score").notNull().default(0),
+    totalTimeMs: integer("total_time_ms").notNull().default(0),
+    ratingBefore: real("rating_before").notNull(),
+    ratingAfter: real("rating_after"),
+    outcome: text("outcome", { enum: ["win", "loss", "draw"] }),
+    tabSwitches: integer("tab_switches").notNull().default(0),
+    xp: integer("xp").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.duelId, t.userId] }), index("duel_players_user_idx").on(t.userId)],
+);
+
+export const duelQuestions = pgTable(
+  "duel_questions",
+  {
+    duelId: uuid("duel_id").notNull().references(() => duels.id, { onDelete: "cascade" }),
+    questionId: text("question_id").notNull().references(() => questions.id),
+    order: integer("order").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.duelId, t.order] })],
+);
+
+export const duelAnswers = pgTable(
+  "duel_answers",
+  {
+    duelId: uuid("duel_id").notNull().references(() => duels.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    questionId: text("question_id").notNull(),
+    answer: jsonb("answer").$type<string[] | null>(),
+    isCorrect: boolean("is_correct").notNull(),
+    timeMs: integer("time_ms").notNull(),
+    confident: boolean("confident").notNull().default(false),
+    points: real("points").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.duelId, t.userId, t.questionId] })],
+);
+
+export const friendships = pgTable(
+  "friendships",
+  {
+    requesterId: uuid("requester_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    addresseeId: uuid("addressee_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    status: text("status", { enum: ["pending", "accepted", "blocked"] }).notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.requesterId, t.addresseeId] })],
+);
+
+export const reviewComments = pgTable("review_comments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  duelId: uuid("duel_id").notNull().references(() => duels.id, { onDelete: "cascade" }),
+  questionId: text("question_id").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const reports = pgTable("reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  reporterId: uuid("reporter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  targetType: text("target_type", { enum: ["question", "user", "room"] }).notNull(),
+  targetId: text("target_id").notNull(),
+  reason: text("reason").notNull(),
+  status: text("status", { enum: ["open", "resolved", "rejected"] }).notNull().default("open"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

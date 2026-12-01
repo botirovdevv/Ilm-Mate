@@ -1,5 +1,7 @@
 "use client";
 
+import { Dropdown } from "@/components/kit/dropdown";
+
 import { useState } from "react";
 import { ChevronDown, Crown } from "lucide-react";
 import { Link } from "@/i18n/navigation";
@@ -108,15 +110,17 @@ function LeaderRow({ r, weekly }: { r: Row; weekly: boolean }) {
 
 function KeySelect({ value, onChange, options, label, icon, className }: { value: string; onChange: (v: string) => void; options: [string, string][]; label: string; icon?: React.ReactNode; className?: string }) {
   return (
-    <label className={cn("relative flex h-12 items-center gap-2 rounded-md bg-key pl-3.5 pr-9 text-[15px] font-bold text-fg shadow-[0_3px_0_var(--key-lip)]", className)}>
+    <Dropdown
+      value={value}
+      onChange={onChange}
+      ariaLabel={label}
+      chevron={false}
+      options={options.map(([v, l]) => ({ value: v, label: l }))}
+      className={cn("relative flex h-12 items-center gap-2 rounded-md bg-key pl-3.5 pr-9 text-[15px] font-bold text-fg shadow-[0_3px_0_var(--key-lip)]", className)}
+    >
       {icon}
       <span className="truncate">{options.find(([v]) => v === value)?.[1]}</span>
       <ChevronDown className="absolute right-3 size-5 text-fg-muted" />
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} className="absolute inset-0 cursor-pointer opacity-0">
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>{l}</option>
-        ))}
-      </select>
-    </label>
+    </Dropdown>
   );
 }

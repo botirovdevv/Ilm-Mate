@@ -8,6 +8,8 @@ export interface QueueJoinPayload {
   mode: DuelMode;
   rated: boolean;
   language: string;
+  /** Skip matchmaking and play the bot immediately (always unrated, PRD §4.1.6). */
+  vsBot?: boolean;
 }
 
 export interface MatchFoundPayload {

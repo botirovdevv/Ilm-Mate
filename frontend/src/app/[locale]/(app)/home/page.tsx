@@ -58,7 +58,7 @@ export default function HomePage() {
           </Link>
           <div className="space-y-2 pt-2">
             <BigKey href="/play" icon={Swords} color="#e8a33d" label="Fan tanlash" />
-            <BigKey href="/duel/live?subject=math&mode=blitz&rated=0" icon={Bot} color="#6aa6ff" label="Bot bilan" />
+            <BigKey href="/duel/live?subject=math&mode=blitz&rated=0&bot=1" icon={Bot} color="#6aa6ff" label="Bot bilan" />
             <BigKey href="/friends" icon={Users} color="#c58af9" label="Do‘st bilan" />
             <BigKey href="/tournaments" icon={Trophy} color="#f2c14e" label="Turnirlar" />
           </div>
@@ -84,7 +84,7 @@ export default function HomePage() {
             big="Logarifmlar"
             sub="Algebra · 58%"
             progress={0.58}
-            preview={<MathText className="text-[22px] text-fg">{"$\\log_a b = c \\iff a^c = b$"}</MathText>}
+            preview={<MathText className="text-[22px] text-fg">{"$\\log_a b = c$"}</MathText>}
             href="/practice?topic=log"
             action="Davom etish"
           />

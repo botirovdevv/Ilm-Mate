@@ -4,6 +4,9 @@ import { useEffect } from "react";
 import { X } from "lucide-react";
 import { SUBJECT_TREE } from "@/mocks/db/content";
 import { cn } from "@/lib/utils";
+import { Dropdown, optionsFromChildren } from "./dropdown";
+
+export { Dropdown, type DropdownOption } from "./dropdown";
 
 /** Bordered surface used for lists, tables and panels. */
 export function Panel({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
@@ -154,11 +157,24 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cn(inputCls, props.className)} />;
 }
 
-export function Select({ className, children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+/** Themed select (custom menu, not the OS sheet). Same API as <select>: value, onChange(e), <option> children. */
+export function Select({
+  className,
+  children,
+  value,
+  onChange,
+  disabled,
+  ...props
+}: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  const options = optionsFromChildren(children);
   return (
-    <select {...props} className={cn(inputCls, "appearance-none bg-[length:12px] pr-8", className)}>
-      {children}
-    </select>
+    <Dropdown
+      value={String(value ?? "")}
+      options={options}
+      ariaLabel={props["aria-label"]}
+      onChange={(v) => onChange?.({ target: { value: v }, currentTarget: { value: v } } as unknown as React.ChangeEvent<HTMLSelectElement>)}
+      className={cn(inputCls, "font-semibold", disabled && "pointer-events-none opacity-50", className)}
+    />
   );
 }
 

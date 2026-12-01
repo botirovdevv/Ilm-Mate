@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, Flag, ShieldCheck, X } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { createDuelTransport, type DuelTransport } from "@/lib/realtime";
+import { ensureLogin, USE_BACKEND } from "@/lib/backend";
 import { useDuel, type Pip } from "@/lib/stores/duel-store";
 import { useSession } from "@/lib/stores/session-store";
 import { MODE_CONFIG, type DuelMode, type PlayerSummary } from "@/lib/types/domain";
@@ -51,27 +52,41 @@ function LiveDuel() {
   // Wire transport events → store. One connection per page visit.
   useEffect(() => {
     useDuel.getState().setQueue();
-    const t = createDuelTransport(useSession.getState().user);
-    transport.current = t;
-    const offs = [
-      t.on("match.found", (p) => useDuel.getState().onMatch(p)),
-      t.on("duel.countdown", (p) => useDuel.getState().onCountdown(p.seconds)),
-      t.on("question.show", (p) =>
-        useDuel.getState().onQuestion(p.index, p.question, p.deadline, p.serverNow),
-      ),
-      t.on("opponent.answered", () => useDuel.getState().onOpponentAnswered()),
-      t.on("question.result", (p) => useDuel.getState().onResult(p)),
-      t.on("reaction.send", (p) => useDuel.getState().onReaction(p.from, p.code)),
-      t.on("duel.end", (p) => {
-        useDuel.getState().onEnd(p);
-        useSession.getState().applyDuelResult(p.rating.after, p.xp);
-        setTimeout(() => router.replace(`/duel/${p.duelId}/result`), 900);
-      }),
-    ];
-    t.emit("queue.join", { subjectId, mode, rated, language: "uz" });
+    let cancelled = false;
+    let cleanup = () => {};
+    const vsBot = params.get("bot") === "1";
+
+    // Real backend needs a JWT first; mock mode connects immediately.
+    void (async () => {
+      const token = USE_BACKEND ? await ensureLogin().catch(() => undefined) : undefined;
+      if (cancelled) return;
+      const t = createDuelTransport(useSession.getState().user, token);
+      transport.current = t;
+      const offs = [
+        t.on("match.found", (p) => useDuel.getState().onMatch(p)),
+        t.on("duel.countdown", (p) => useDuel.getState().onCountdown(p.seconds)),
+        t.on("question.show", (p) =>
+          useDuel.getState().onQuestion(p.index, p.question, p.deadline, p.serverNow),
+        ),
+        t.on("opponent.answered", () => useDuel.getState().onOpponentAnswered()),
+        t.on("question.result", (p) => useDuel.getState().onResult(p)),
+        t.on("reaction.send", (p) => useDuel.getState().onReaction(p.from, p.code)),
+        t.on("duel.end", (p) => {
+          useDuel.getState().onEnd(p);
+          useSession.getState().applyDuelResult(p.rating.after, p.xp);
+          setTimeout(() => router.replace(`/duel/${p.duelId}/result`), 900);
+        }),
+      ];
+      t.emit("queue.join", { subjectId, mode, rated: vsBot ? false : rated, language: "uz", vsBot });
+      cleanup = () => {
+        offs.forEach((off) => off());
+        t.disconnect();
+      };
+    })();
+
     return () => {
-      offs.forEach((off) => off());
-      t.disconnect();
+      cancelled = true;
+      cleanup();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

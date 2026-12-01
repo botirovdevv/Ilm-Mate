@@ -1,5 +1,7 @@
 "use client";
 
+import { Dropdown } from "@/components/kit/dropdown";
+
 import { ArrowLeft, ChevronDown } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { pressKey } from "@/components/game/press-key";
@@ -57,16 +59,18 @@ export function BigSelect({
   label: string;
 }) {
   return (
-    <label className="relative flex h-14 items-center justify-center gap-2.5 rounded-md bg-key px-10 text-[17px] font-bold text-fg shadow-[0_3px_0_var(--key-lip)]">
+    <Dropdown
+      value={value}
+      onChange={onChange}
+      ariaLabel={label}
+      chevron={false}
+      options={options.map(([v, l]) => ({ value: v, label: l }))}
+      className="relative flex h-14 w-full items-center justify-center gap-2.5 rounded-md bg-key px-10 text-[17px] font-bold text-fg shadow-[0_3px_0_var(--key-lip)]"
+    >
       {icon}
       <span className="truncate">{options.find(([v]) => v === value)?.[1]}</span>
       <ChevronDown className="absolute right-4 size-5 text-fg-muted" />
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label={label}>
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>{l}</option>
-        ))}
-      </select>
-    </label>
+    </Dropdown>
   );
 }
 

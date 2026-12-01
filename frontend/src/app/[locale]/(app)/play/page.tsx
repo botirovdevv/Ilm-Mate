@@ -1,5 +1,7 @@
 "use client";
 
+import { Dropdown } from "@/components/kit/dropdown";
+
 import { useMemo, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { Check, ChevronDown, Copy, Grid2x2, Link2, Plus, Settings2, Swords, Timer, Trophy, Users } from "lucide-react";
@@ -196,16 +198,18 @@ export default function PlayPage() {
 
 function SelectKey({ icon, value, onChange, options }: { icon: React.ReactNode; value: string; onChange: (v: string) => void; options: [string, string][] }) {
   return (
-    <label className="relative flex h-14 items-center justify-center gap-2.5 rounded-md bg-key text-[18px] font-bold text-fg shadow-[0_3px_0_var(--key-lip)]">
+    <Dropdown
+      value={value}
+      onChange={onChange}
+      ariaLabel="Tanlash"
+      chevron={false}
+      options={options.map(([v, l]) => ({ value: v, label: l }))}
+      className="relative flex h-14 w-full items-center justify-center gap-2.5 rounded-md bg-key text-[18px] font-bold text-fg shadow-[0_3px_0_var(--key-lip)]"
+    >
       {icon}
       {options.find(([v]) => v === value)?.[1]}
       <ChevronDown className="absolute right-4 size-5 text-fg-muted" />
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" aria-label="Tanlash">
-        {options.map(([v, l]) => (
-          <option key={v} value={v}>{l}</option>
-        ))}
-      </select>
-    </label>
+    </Dropdown>
   );
 }
 

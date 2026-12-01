@@ -1,0 +1,91 @@
+// Seeds subjects' questions, demo users, bots and their ratings. Idempotent: safe to re-run.
+import { sql } from "drizzle-orm";
+import { db, pool, schema } from "./index.js";
+import { ALL_QUESTIONS } from "./questions-data.js";
+
+const SUBJECTS = ["math", "physics", "uzlang", "history"];
+const MODES = ["bullet", "blitz", "rapid"];
+const REGIONS = ["Toshkent", "Samarqand", "Farg‘ona", "Andijon", "Namangan", "Buxoro", "Xorazm", "Qashqadaryo"];
+const COLORS = ["#e3a540", "#9b6bf2", "#6aa6ff", "#f0645b", "#79c04a", "#2bb3a3", "#e0337f", "#c58af9"];
+
+const DEMO = [
+  ["aziz_dtm", "Aziz Karimov", 1386],
+  ["sardor_07", "Sardor Aliyev", 1412],
+  ["madina.m", "Madina Karimova", 1402],
+  ["jasur_dtm", "Jasur Rahimov", 1351],
+  ["nilu_math", "Nilufar Toshpo‘latova", 1466],
+  ["bekzod89", "Bekzod Yusupov", 1298],
+  ["dilnoza42", "Dilnoza Aliyeva", 1390],
+  ["otabek56", "Otabek Islomov", 1520],
+  ["sevara12", "Sevara Nazarova", 1255],
+  ["jahongir80", "Jahongir Ergashev", 1699],
+  ["malika3", "Malika Qodirova", 1180],
+  ["azamat64", "Azamat Karimov", 1611],
+] as const;
+
+const BOTS = [
+  ["bot_sardor", "Sardor (bot)"],
+  ["bot_madina", "Madina (bot)"],
+  ["bot_jasur", "Jasur (bot)"],
+  ["bot_nilufar", "Nilufar (bot)"],
+] as const;
+
+async function main() {
+  // Questions
+  for (const q of ALL_QUESTIONS) {
+    const subjectId = q.id.startsWith("m") ? "math" : q.id.startsWith("p") ? "physics" : q.id.startsWith("u") ? "uzlang" : "history";
+    await db
+      .insert(schema.questions)
+      .values({
+        id: q.id,
+        subjectId,
+        topic: q.topic,
+        type: q.type,
+        stem: q.stem,
+        options: q.options,
+        correctAnswer: q.correctAnswer,
+        explanation: q.explanation,
+        distractorNotes: q.distractorNotes ?? null,
+        difficultyRating: q.difficultyRating,
+        difficultyLabel: q.difficultyLabel,
+        avgTimeSec: q.avgTimeSec,
+      })
+      .onConflictDoUpdate({
+        target: schema.questions.id,
+        set: { stem: q.stem, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, topic: q.topic },
+      });
+  }
+
+  // Users + bots
+  const people = [
+    ...DEMO.map(([username, name, base], i) => ({ username, name, base, role: "student" as const, color: COLORS[i % COLORS.length], region: REGIONS[i % REGIONS.length] })),
+    ...BOTS.map(([username, name], i) => ({ username, name, base: 1300, role: "bot" as const, color: COLORS[(i + 3) % COLORS.length], region: null })),
+  ];
+  for (const p of people) {
+    const [u] = await db
+      .insert(schema.users)
+      .values({ username: p.username, name: p.name, role: p.role, avatarColor: p.color, region: p.region })
+      .onConflictDoUpdate({ target: schema.users.username, set: { name: p.name } })
+      .returning();
+    for (const subjectId of SUBJECTS) {
+      for (const mode of MODES) {
+        const offset = (subjectId.length * 37 + mode.length * 11 + p.username.length * 7) % 120 - 60;
+        const rating = p.base + (subjectId === "math" && mode === "blitz" ? 0 : offset);
+        await db
+          .insert(schema.ratings)
+          .values({ userId: u.id, subjectId, mode, rating, rd: p.role === "bot" ? 80 : 95, peak: rating, games: p.role === "bot" ? 0 : 20 })
+          .onConflictDoNothing();
+      }
+    }
+  }
+
+  const [{ count }] = await db.execute<{ count: string }>(sql`select count(*)::text as count from questions`).then((r) => r.rows);
+  console.log(`Seeded: ${count} questions, ${people.length} users (incl. ${BOTS.length} bots).`);
+  await pool.end();
+}
+
+main().catch(async (e) => {
+  console.error(e);
+  await pool.end();
+  process.exit(1);
+});
