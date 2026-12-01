@@ -10,6 +10,7 @@ import { aiEnabled, explainAnswer, generateQuiz } from "../ai/openai.js";
 import { toFull } from "../realtime/data.js";
 import { challengeInfo, createChallenge, findChallenge, statusOf } from "../realtime/challenges.js";
 import { PROVISIONAL_RD } from "../rating/glicko.js";
+import { dailyRouter } from "./daily.js";
 
 export const api = Router();
 const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
@@ -160,7 +161,7 @@ api.get(
   authOptional,
   wrap(async (req, res) => {
     const q = z
-      .object({ subject: z.enum(SUBJECTS).default("math"), mode: z.enum(["bullet", "blitz", "rapid"]).default("blitz"), scope: z.enum(["all", "region", "friends"]).default("all"), region: z.string().optional(), limit: z.coerce.number().max(100).default(50) })
+      .object({ subject: z.enum(SUBJECTS).default("math"), mode: z.enum(["bullet", "blitz", "rapid", "daily"]).default("blitz"), scope: z.enum(["all", "region", "friends"]).default("all"), region: z.string().optional(), limit: z.coerce.number().max(100).default(50) })
       .parse(req.query);
     const conds = [eq(schema.ratings.subjectId, q.subject), eq(schema.ratings.mode, q.mode), sql`${schema.ratings.rd} <= ${PROVISIONAL_RD}`, sql`${schema.users.role} <> 'bot'`];
     if (q.scope === "region" && q.region) conds.push(eq(schema.users.region, q.region));
@@ -350,3 +351,6 @@ api.delete(
     res.json({ ok: true });
   }),
 );
+
+// ---------- Daily (async) duels — see routes/daily.ts, src/daily/daily.ts ----------
+api.use("/daily", dailyRouter(duelRecord));

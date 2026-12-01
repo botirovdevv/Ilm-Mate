@@ -37,6 +37,23 @@ const GRACE_MS = 400; // network allowance after the deadline
 const DISCONNECT_ABORT_MS = 30_000;
 
 export const userRoom = (userId: string) => `user:${userId}`;
+
+/** PRD §4.7 winner rules from A's side: more points wins; a tie goes to less time on correct answers; < 2 s apart is a draw. */
+export function decideOutcome(a: { score: number; correctTimeMs: number }, b: { score: number; correctTimeMs: number }): DuelOutcome {
+  if (a.score !== b.score) return a.score > b.score ? "win" : "loss";
+  if (Math.abs(a.correctTimeMs - b.correctTimeMs) < 2000) return "draw";
+  return a.correctTimeMs < b.correctTimeMs ? "win" : "loss";
+}
+export const flipOutcome = (o: DuelOutcome): DuelOutcome => (o === "win" ? "loss" : o === "loss" ? "win" : "draw");
+/** XP per duel (PRD §7): 10 for playing, +10 for a win. */
+export const xpFor = (o: DuelOutcome) => 10 + (o === "win" ? 10 : 0);
+
+/** Points for one closed question (PRD §4.6): Bullet 100 + speed bonus; others 1 per correct ± 0.5 for "Ishonchim komil". */
+export function scoreAnswer(mode: DuelMode, isCorrect: boolean, timeMs: number, windowMs: number, confident: boolean) {
+  return mode === "bullet"
+    ? isCorrect ? 100 + Math.round(50 * Math.max(0, 1 - timeMs / windowMs)) : 0
+    : (isCorrect ? 1 : 0) + (confident ? (isCorrect ? 0.5 : -0.5) : 0);
+}
 const expected = (a: number, b: number) => 1 / (1 + 10 ** ((b - a) / 400));
 
 /** Active duels by user id — one live duel per user (PRD §4.12). */
@@ -241,10 +258,7 @@ export class Duel {
       confident = true;
       ps.confidenceLeft--;
     }
-    const points =
-      this.mode === "bullet"
-        ? isCorrect ? 100 + Math.round(50 * Math.max(0, 1 - timeMs / windowMs)) : 0
-        : (isCorrect ? 1 : 0) + (confident ? (isCorrect ? 0.5 : -0.5) : 0);
+    const points = scoreAnswer(this.mode, isCorrect, timeMs, windowMs, confident);
     ps.score += points;
     if (isCorrect) ps.correctTimeMs += timeMs;
     const r = { questionId: q.id, answer: a?.answer ?? null, isCorrect, timeMs, confident, points };
@@ -307,18 +321,14 @@ export class Duel {
     this.cleanup();
     const [A, B] = this.players;
 
-    let outcomeA: DuelOutcome;
-    if (reason === "resign") outcomeA = this.resignedSeat === 0 ? "loss" : "win";
-    else if (A.score !== B.score) outcomeA = A.score > B.score ? "win" : "loss";
-    else if (Math.abs(A.correctTimeMs - B.correctTimeMs) < 2000) outcomeA = "draw";
-    else outcomeA = A.correctTimeMs < B.correctTimeMs ? "win" : "loss";
-    const outcomeB: DuelOutcome = outcomeA === "win" ? "loss" : outcomeA === "loss" ? "win" : "draw";
+    const outcomeA: DuelOutcome =
+      reason === "resign" ? (this.resignedSeat === 0 ? "loss" : "win") : decideOutcome(A, B);
+    const outcomeB = flipOutcome(outcomeA);
     const scoreA = outcomeA === "win" ? 1 : outcomeA === "draw" ? 0.5 : 0;
 
     const ratedForReal = this.rated && !A.isBot && !B.isBot;
     const [ra, rb] = await Promise.all([getRating(A.summary.id, this.subjectId, this.mode), getRating(B.summary.id, this.subjectId, this.mode)]);
     const [na, nb] = ratedForReal ? rateDuel(ra, rb, scoreA as 0 | 0.5 | 1) : [ra, rb];
-    const xpFor = (o: DuelOutcome) => 10 + (o === "win" ? 10 : 0);
     const winnerId = outcomeA === "win" ? A.summary.id : outcomeA === "loss" ? B.summary.id : null;
     const integrity = [A, B].map((p) =>
       assessPlayer({

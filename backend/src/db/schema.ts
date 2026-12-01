@@ -217,3 +217,33 @@ export const challenges = pgTable(
   },
   (t) => [index("challenges_creator_idx").on(t.creatorId, t.createdAt)],
 );
+
+/**
+ * Daily (async) duels: one row per seat of a `duels` row with mode 'daily' (see src/daily/daily.ts).
+ * Each seat plays the same question set on its own schedule before `deadline`; the server serves one
+ * question at a time (`servedAt` = the open question's start; its per-question timer runs from there).
+ * `userId` is null for the empty seat of a random seek (duel status 'waiting').
+ */
+export const dailySeats = pgTable(
+  "daily_seats",
+  {
+    duelId: uuid("duel_id").notNull().references(() => duels.id, { onDelete: "cascade" }),
+    seat: integer("seat").notNull(), // 0 = creator, 1 = opponent
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    /** Questions closed so far (answered or timed out) = index of the open / next question. */
+    answered: integer("answered").notNull().default(0),
+    /** Set while question `answered` is open. */
+    servedAt: timestamp("served_at", { withTimezone: true }),
+    score: real("score").notNull().default(0),
+    correctTimeMs: integer("correct_time_ms").notNull().default(0),
+    confidenceLeft: integer("confidence_left").notNull().default(2),
+    tabSwitches: integer("tab_switches").notNull().default(0),
+    joinedAt: timestamp("joined_at", { withTimezone: true }),
+    /** The whole set must be played before this (DAILY_TURN_MS after joining). */
+    deadline: timestamp("deadline", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** Ran out of time without opening a single question (forfeit). */
+    forfeited: boolean("forfeited").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.duelId, t.seat] }), index("daily_seats_user_idx").on(t.userId), index("daily_seats_deadline_idx").on(t.deadline)],
+);

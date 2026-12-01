@@ -5,6 +5,7 @@ import cors from "cors";
 import { config, corsOrigins } from "./config.js";
 import { api } from "./routes/api.js";
 import { createRealtime } from "./realtime/socket.js";
+import { startDailyJobs } from "./daily/daily.js";
 
 const app = express();
 app.use(cors({ origin: corsOrigins, credentials: true }));
@@ -14,6 +15,7 @@ app.get("/", (_req, res) => res.json({ name: "ilm-mate-backend", api: "/api", so
 
 const http = createServer(app);
 createRealtime(http);
+startDailyJobs(); // settles overdue daily (async) duel turns every DAILY_SWEEP_MS
 
 http.listen(config.PORT, () => {
   console.log(`ilm-mate backend on http://localhost:${config.PORT} (cors: ${corsOrigins.join(", ")})`);

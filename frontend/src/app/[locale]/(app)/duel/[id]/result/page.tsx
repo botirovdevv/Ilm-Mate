@@ -19,7 +19,9 @@ export default function DuelResultPage({ params }: { params: Promise<{ id: strin
   const t = useTranslations("result");
   const [record, setRecord] = useState<DuelRecord | null | undefined>(undefined);
   const [friendSent, setFriendSent] = useState(false);
-  const rematch = useRematch(record?.duelId);
+  // Daily (async) duels have no live rematch: their "again" key opens the daily list instead.
+  const isDaily = record?.mode === "daily";
+  const rematch = useRematch(isDaily ? undefined : record?.duelId);
 
   useEffect(() => {
     const msg: Partial<Record<RematchState, string>> = {
@@ -80,6 +82,9 @@ export default function DuelResultPage({ params }: { params: Promise<{ id: strin
           {t(end.outcome)}
         </h1>
         {end.reason === "resign" && <p className="mt-1 text-[13px] font-semibold text-fg-muted">{t("resigned")}</p>}
+        {end.reason === "timeout" && (
+          <p className="mt-1 text-[13px] font-semibold text-fg-muted">{end.outcome === "win" ? "Raqib vaqtida o‘ynamadi" : "Vaqtingiz tugadi"}</p>
+        )}
         {(end.integrity?.me.suspicious || end.integrity?.opponent.suspicious) && (
           <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-black/20 px-2.5 py-1 text-[12px] font-semibold text-fg-muted">
             <ShieldAlert className="size-3.5" /> {t(end.integrity?.me.suspicious ? "flaggedMe" : "flaggedOpponent")}
@@ -125,7 +130,11 @@ export default function DuelResultPage({ params }: { params: Promise<{ id: strin
             {t("review")}
           </Link>
           <div className="grid grid-cols-2 gap-2">
-            {rematch.enabled ? (
+            {isDaily ? (
+              <Link href="/daily-duels" className={cn(pressKey({ tone: "plain", size: "lg", block: true }), "h-12 text-[16px] font-bold")}>
+                <RotateCcw /> Kunlik duellar
+              </Link>
+            ) : rematch.enabled ? (
               <button
                 type="button"
                 disabled={rematch.state !== "idle" && rematch.state !== "offered"}

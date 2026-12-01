@@ -22,6 +22,7 @@ pnpm typecheck
 pnpm smoke                  # e2e: two users play a full duel over Socket.IO (server must be running)
 pnpm test:auth              # Telegram hash unit checks + (server up) phone OTP / onboarding / Telegram e2e
 pnpm smoke:social           # e2e: friend link (/d/:code) duel, rematch accept/decline, bot rematch
+pnpm smoke:daily            # e2e: daily (async) duels over REST; start the server with DAILY_SWEEP_MS=2000 and pass the same env
 ```
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
 
@@ -41,8 +42,10 @@ src/
     anticheat.ts        PRD §4.11 statistical checks at duel end → `suspicious` + reasons per player
     rematch.ts          rematch offers after duel.end (in-memory, 2 min window)
     challenges.ts       friend challenge links /d/:code (DB table `challenges`, waiting hosts in memory)
+  daily/daily.ts        daily (async) duels: create/join seek, serve question + server timer, answer, settle, expiry job
   rating/glicko.ts      Glicko-2 wrapper (min RD 50, provisional RD > 110)
   routes/api.ts         REST endpoints (mounts routes/auth.ts at /api/auth)
+  routes/daily.ts       /api/daily REST (mounted from api.ts)
   routes/auth.ts        login endpoints: dev-login, telegram, google, phone OTP, username onboarding
   login/                accounts.ts (identities → users, default ratings, publicUser), telegram.ts (hash check),
                         google.ts (ID token via JWKS), otp.ts (codes + limits), sms.ts (console / Eskiz stub)
@@ -50,6 +53,7 @@ src/
 scripts/smoke-duel.ts   end-to-end duel test
 scripts/test-auth.ts    auth tests
 scripts/smoke-social.ts friend link duel + rematch (human and bot) + error cases  (pnpm smoke:social)
+scripts/smoke-daily.ts  daily duels: full play, per-question timeout, late answer, expiry job, forfeit/decline/resign, random seek, bot (pnpm smoke:daily)
 ```
 
 ## Rules that must not be broken
@@ -95,8 +99,19 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /challenges | ✓ | `{ subjectId, mode: bullet\|blitz\|rapid, rated? }` → 201 ChallengeInfo (6-char code, 1 h TTL) |
 | GET | /challenges/:code | opt | ChallengeInfo (`status`: open/accepted/expired/cancelled, `isMine`), 404 if unknown |
 | DELETE | /challenges/:code | ✓ | creator cancels an open challenge |
+| GET | /daily?status=active\|done | ✓ | DailyDuelInfo[] (active: my turn first; done: 30 latest). Settles overdue turns on read |
+| POST | /daily | ✓ | `{ subjectId, opponent?: username, rated? = true }` → 201 DailyDuelInfo. No opponent = join an open seek (±400) or open one. Errors: 400 `own`, 404 `user_not_found`, 429 `too_many_daily` (30 open), 409 `opponent_busy` |
+| GET | /daily/:id | ✓ | DailyDuelInfo (404 if not a player) |
+| POST | /daily/:id/next | ✓ | DailyNextResponse: the open question (same one on refresh) with server `deadline`, or `{done, duel}`. An expired open question is recorded as a timeout first |
+| POST | /daily/:id/answer | ✓ | `{ questionId, answer[], confident }` → DailyAnswerResponse (`late` = recorded as timeout). 409 `no_open_question` / `wrong_question` / `finished`. Correctness is hidden until the duel ends |
+| POST | /daily/:id/focus-lost | ✓ | tab-switch counter (anti-cheat) while a question is open |
+| POST | /daily/:id/resign | ✓ | before playing any question = decline (aborted, unrated); after = loss (`resign`) |
+| GET | /daily/:id/result | ✓ | DuelRecord once finished (same as /duels/:id); 409 `not_finished` |
 
 DuelRecord shape = `frontend/src/lib/realtime/duel-records.ts`.
+
+### Daily (async) duels
+`duels` row with `mode='daily'` + two `daily_seats` rows (per-seat progress, open question `served_at`, score, deadline). 10 questions × 90 s (`MODE_CONFIG.daily`; fewer if the bank is small), rapid-style scoring with "Ishonchim komil", the live winner rules (`decideOutcome` in duel.ts), Glicko-2 on the separate `daily` rating pool, XP and anti-cheat at settle. Each player has `DAILY_TURN_HOURS` (24) from joining. Settling (`settle()` in daily/daily.ts) happens when both seats are done, on resign, on reads of an overdue duel and in the expiry job (`DAILY_SWEEP_MS`): a seat that never opened a question forfeits (other wins, reason `timeout`; both → aborted `expired`); a late seat's unplayed questions score 0. Random seeks nobody joins get a bot after `DAILY_SEEK_BOT_HOURS` (bot duels unrated). Statuses: `waiting` (seek) → `active` → `finished` / `aborted` (`declined`, `expired`).
 
 ## Socket.IO events
 See `src/contract/events.ts`. Client → server: `queue.join {subjectId, mode, rated, language, vsBot?}`, `queue.leave`, `answer.submit`, `reaction.send`, `client.focus_lost`, `duel.resign`, `rematch.request|accept|decline {duelId}`, `challenge.wait|accept {code}`. Server → client: `match.found`, `duel.countdown`, `question.show`, `opponent.answered`, `question.result`, `reaction.send`, `duel.end`, `rematch.offered`, `rematch.declined`, `challenge.error`.

@@ -72,7 +72,8 @@ export type DuelOutcome = "win" | "loss" | "draw";
 export interface DuelEndPayload {
   duelId: string;
   outcome: DuelOutcome;
-  reason: "completed" | "resign" | "disconnect";
+  /** timeout: a daily duel decided because a player let their deadline pass without playing. */
+  reason: "completed" | "resign" | "disconnect" | "timeout";
   score: { me: number; opponent: number };
   totalTimeMs: { me: number; opponent: number };
   rating: { before: number; after: number; delta: number };
@@ -138,6 +139,65 @@ export type ChallengeErrorReason = "not_found" | "expired" | "used" | "cancelled
 export interface ChallengeErrorPayload {
   code: string;
   reason: ChallengeErrorReason;
+}
+
+// ---------- Daily (async) duels — REST /api/daily ----------
+// Both players answer the same question set on their own schedule, each before their own deadline
+// (24 h after joining). The server serves one question at a time with its own per-question timer
+// (POST /daily/:id/next), scores answers (POST /daily/:id/answer) and settles the duel when both
+// seats are done or time runs out. Correct answers stay hidden until the duel is finished; the
+// finished duel is a normal DuelRecord (GET /api/duels/:id) for the Result / Review screens.
+
+/** me: I still have questions to play; opponent: I'm done, they aren't; waiting: random seek with no opponent yet; done: finished or aborted. */
+export type DailyTurn = "me" | "opponent" | "waiting" | "done";
+export type DailyStatus = "waiting" | "active" | "finished" | "aborted";
+
+export interface DailyDuelInfo {
+  duelId: string;
+  subjectId: string;
+  rated: boolean;
+  status: DailyStatus;
+  turn: DailyTurn;
+  totalQuestions: number;
+  secondsPerQuestion: number;
+  me: PlayerSummary;
+  /** null while a random seek has no opponent. */
+  opponent: PlayerSummary | null;
+  /** Questions closed (answered or timed out) per side. */
+  progress: { me: number; opponent: number };
+  /** My score once I've finished my set (null before). */
+  myScore: number | null;
+  /** Opponent's score, revealed only when the duel is finished. */
+  opponentScore: number | null;
+  /** Epoch ms: my deadline while I still play, otherwise the opponent's (null when done / no opponent). */
+  deadline: number | null;
+  createdAt: number;
+  /** Set when status is finished. */
+  outcome?: DuelOutcome;
+  /** finished: completed / resign / timeout; aborted: declined / expired. */
+  reason?: string;
+}
+
+export interface DailyCreatePayload {
+  subjectId: string;
+  /** Opponent username; omitted = random opponent (joins an open seek or creates one). */
+  opponent?: string;
+  rated?: boolean;
+}
+
+/** POST /daily/:id/next — the open question (same one again on refresh), or done. */
+export type DailyNextResponse =
+  | ({ done: false; total: number; confidenceLeft: number } & QuestionShowPayload)
+  | { done: true; duel: DailyDuelInfo };
+
+/** POST /daily/:id/answer — correctness is not revealed until the duel is finished. */
+export interface DailyAnswerResponse {
+  index: number;
+  /** True when the answer arrived after the question's deadline and was recorded as a timeout. */
+  late: boolean;
+  /** True when this was my last question. */
+  done: boolean;
+  duel: DailyDuelInfo;
 }
 
 export interface ServerToClientEvents {

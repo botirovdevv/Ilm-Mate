@@ -12,10 +12,17 @@ import { Tabs, SubjectDot, subjectName } from "@/components/kit";
 import { EmptyLine, TitleRow } from "@/components/social/ui";
 import { finishDaily, timeUntil, useDaily, userById, QUESTIONS_BY_SUBJECT } from "@/lib/api";
 import type { QuizAnswer } from "@/components/game/quiz-runner";
+import { DailyDuelsServer } from "@/components/game/daily-server";
+import { USE_BACKEND } from "@/lib/backend";
 
 type Tab = "active" | "done";
 
+/** Real backend: server-run async duels (REST /api/daily). Mock mode: local mock DB as before. */
 export default function DailyDuelsPage() {
+  return USE_BACKEND ? <DailyDuelsServer /> : <DailyDuelsMock />;
+}
+
+function DailyDuelsMock() {
   const daily = useDaily();
   const [tab, setTab] = useState<Tab>("active");
   const [playing, setPlaying] = useState<string | null>(null);

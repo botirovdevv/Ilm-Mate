@@ -23,6 +23,13 @@ const Env = z.object({
   ESKIZ_FROM: z.string().default("4546"),
   /** Dev login is on outside production; set to 1 to force it on (e.g. a demo deployment). */
   ALLOW_DEV_LOGIN: z.string().optional().default(""),
+  // ---- Daily (async) duels ----
+  /** Time each player has to play their whole set after joining, hours. */
+  DAILY_TURN_HOURS: z.coerce.number().positive().default(24),
+  /** A random seek nobody joined gets a bot opponent after this many hours. */
+  DAILY_SEEK_BOT_HOURS: z.coerce.number().positive().default(12),
+  /** How often the expiry job looks for overdue daily turns, ms. */
+  DAILY_SWEEP_MS: z.coerce.number().int().min(500).default(60_000),
 });
 
 export const config = Env.parse(process.env);
