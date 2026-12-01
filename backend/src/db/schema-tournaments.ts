@@ -2,6 +2,7 @@
 // Re-exported from schema.ts so drizzle-kit and `db.query` see these tables.
 import { boolean, index, integer, jsonb, pgTable, primaryKey, real, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { communities, duels, users } from "./schema.js";
+import { classes } from "./schema-teacher.js";
 
 export const tournaments = pgTable(
   "tournaments",
@@ -25,6 +26,8 @@ export const tournaments = pgTable(
     maxPlayers: integer("max_players"),
     /** Community tournament: only its members can join; its admins manage it. */
     communityId: uuid("community_id").references(() => communities.id, { onDelete: "cascade" }),
+    /** Class tournament (teacher's "Sinf turniri"): only the class's students (and its teacher) can join. */
+    classId: uuid("class_id").references(() => classes.id, { onDelete: "cascade" }),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     organizer: text("organizer").notNull(),
     prize: text("prize"),

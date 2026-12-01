@@ -3,6 +3,7 @@
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { config } from "./config.js";
+import { activeBan } from "./moderation/bans.js";
 
 export interface AuthUser {
   id: string;
@@ -31,10 +32,12 @@ declare global {
   }
 }
 
-/** Attaches req.user when a valid Bearer token is present. */
-export function authOptional(req: Request, _res: Response, next: NextFunction) {
+/** Attaches req.user when a valid Bearer token is present. A banned user gets 403 `banned` (+ until, reason). */
+export function authOptional(req: Request, res: Response, next: NextFunction) {
   const h = req.headers.authorization;
   if (h?.startsWith("Bearer ")) req.user = verifyToken(h.slice(7)) ?? undefined;
+  const ban = req.user ? activeBan(req.user.id) : null;
+  if (ban) return res.status(403).json({ error: "banned", until: ban.until, reason: ban.reason });
   next();
 }
 

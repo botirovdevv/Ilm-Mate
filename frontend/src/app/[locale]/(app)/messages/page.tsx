@@ -443,7 +443,7 @@ function ChatView({
         onClose={() => setReportOpen(false)}
         reasons={["Haqorat yoki so‘kinish", "Spam", "Shaxsiy ma’lumot so‘rash", "Boshqa"]}
         onSubmit={(reason) => {
-          report(userId, "user", reason);
+          report(userId, "user", reason, "chat");
           setReportOpen(false);
           toast.success("Shikoyat moderatorlarga yuborildi");
         }}

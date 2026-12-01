@@ -4,6 +4,7 @@ import { Server } from "socket.io";
 import type { ClientToServerEvents, ServerToClientEvents } from "../contract/events.js";
 import { corsOrigins } from "../config.js";
 import { verifyToken } from "../auth.js";
+import { activeBan } from "../moderation/bans.js";
 import { activeDuels, userRoom } from "./duel.js";
 import { Matchmaker } from "./matchmaker.js";
 import { Rematches } from "./rematch.js";
@@ -23,6 +24,7 @@ export function createRealtime(http: HttpServer) {
     const token = (socket.handshake.auth as { token?: string })?.token;
     const user = token ? verifyToken(token) : null;
     if (!user) return next(new Error("unauthorized"));
+    if (activeBan(user.id)) return next(new Error("banned"));
     socket.data.user = user;
     next();
   });

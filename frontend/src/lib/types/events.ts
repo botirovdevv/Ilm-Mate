@@ -263,7 +263,8 @@ export type NotificationKind =
   | "league"
   | "community"
   | "assignment"
-  | "tournament";
+  | "tournament"
+  | "moderation";
 
 export interface AppNotification {
   id: string;
@@ -1106,4 +1107,195 @@ export interface ClientToServerEvents {
   /** Tournament page open: live updates; in a live arena it also means "ready to be paired". */
   "tournament.watch": (p: TournamentWatchPayload) => void;
   "tournament.unwatch": (p: TournamentWatchPayload) => void;
+}
+
+// ---------- Moderation queue, platform roles, bans (backend src/moderation/, REST /mod/* and /admin/*) ----------
+
+/** `users.role`. moderator / admin see the moderation queue; only admin changes roles. */
+export type PlatformRole = "student" | "teacher" | "moderator" | "admin";
+export type ReportTargetType = "question" | "user" | "room" | "message" | "post" | "comment";
+export type ReportStatus = "open" | "resolved" | "rejected";
+
+/** POST /reports. `targetId`: question id, user id / username, room code / id, message / post / comment id. */
+export interface ReportPayload {
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: string;
+  /** User report sent from a chat: the server snapshots that user's recent messages to the reporter. */
+  context?: "chat";
+}
+
+/** An active ban. `until` epoch ms; null = permanent. Also the body of 403 `{ error: "banned", until, reason }`. */
+export interface ModBan {
+  until: number | null;
+  reason: string;
+}
+
+export interface ModUserRef {
+  id: string;
+  username: string;
+  name: string;
+  avatarColor: string;
+  role: PlatformRole | "bot";
+  ban: ModBan | null;
+  /** Warnings ever given. */
+  warnings: number;
+}
+
+/** One queue row = every report on the same target (`key` = `${targetType}:${targetId}`). */
+export interface ModReportItem {
+  key: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  /** open while any report on the target is open; otherwise how the last one was closed. */
+  status: ReportStatus;
+  count: number;
+  reasons: { reason: string; count: number }[];
+  /** Up to 5, newest first. */
+  reporters: ModUserRef[];
+  firstAt: number;
+  lastAt: number;
+  /** Reported user / author of the reported content / room host (null: platform question, deleted user). */
+  user: ModUserRef | null;
+  question?: { id: string; stem: string; subjectId: string; topic: string; status: string; reportCount: number; options: { id: string; text: string }[]; correctAnswer: string[] };
+  /** Message / post / comment text, room name — as it was when reported. */
+  text?: string;
+  /** User reports from a chat: the reported user's last messages to the reporter. */
+  lines?: { text: string; at: number }[];
+  /** App path to look at the target (profile, community, room). */
+  href?: string;
+  /** The content is already gone (question archived, post / comment / message removed, room closed). */
+  removed: boolean;
+  action: string | null;
+  resolvedBy: ModUserRef | null;
+  resolvedAt: number | null;
+}
+
+/** An anti-cheat flag (`duel_players.suspicious`) not reviewed yet. */
+export interface ModFlaggedDuel {
+  duelId: string;
+  user: ModUserRef;
+  opponent: ModUserRef;
+  subjectId: string;
+  mode: string;
+  rated: boolean;
+  outcome: "win" | "loss" | "draw" | null;
+  at: number;
+  reasons: IntegrityReason[];
+  /** 0–99 heuristic from the reasons, tab switches and earlier flags. */
+  risk: number;
+  tabSwitches: number;
+  answered: number;
+  correct: number;
+  /** Average time of correct answers, ms (null: none correct). */
+  avgCorrectMs: number | null;
+  /** Other flagged duels of this player (reviewed or not). */
+  otherFlags: number;
+}
+
+/** A question waiting for approval (`questions.status = 'pending'`). */
+export interface ModPendingQuestion {
+  id: string;
+  stem: string;
+  subjectId: string;
+  topic: string;
+  source: string;
+  author: ModUserRef | null;
+  at: number;
+  options: { id: string; text: string }[];
+  correctAnswer: string[];
+}
+
+export interface ModSummary {
+  reports: number;
+  flagged: number;
+  pending: number;
+}
+
+export type ModReportAction = "dismiss" | "remove" | "warn" | "ban";
+/** POST /mod/reports/action — closes every open report on the target. */
+export interface ModReportActionPayload {
+  targetType: ReportTargetType;
+  targetId: string;
+  action: ModReportAction;
+  /** ban: days (1–3650); null / omitted = permanent. */
+  days?: number | null;
+  note?: string;
+  /** warn / ban: also remove the reported content. */
+  removeContent?: boolean;
+}
+/** POST /mod/duels/:duelId/:userId */
+export interface ModDuelActionPayload {
+  action: "dismiss" | "warn" | "ban";
+  days?: number | null;
+  note?: string;
+}
+/** POST /mod/users/:id/ban */
+export interface ModBanPayload {
+  days?: number | null;
+  reason: string;
+}
+
+export interface ModSanction {
+  id: string;
+  kind: "warn" | "ban";
+  reason: string;
+  until: number | null;
+  at: number;
+  by: ModUserRef | null;
+  liftedAt: number | null;
+  active: boolean;
+}
+
+export interface ModUserDetail {
+  user: ModUserRef;
+  sanctions: ModSanction[];
+  /** Reports about this user or their content. */
+  reports: number;
+  /** Anti-cheat flags. */
+  flags: number;
+}
+
+export interface ModLogEntry {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  actor: ModUserRef | null;
+  user: ModUserRef | null;
+  details: Record<string, unknown>;
+  at: number;
+}
+
+export interface AdminStats {
+  users: number;
+  duelsToday: number;
+  openReports: number;
+  flagged: number;
+  pending: number;
+  banned: number;
+}
+
+export interface AdminUserRow extends ModUserRef {
+  region: string | null;
+  xp: number;
+  createdAt: number;
+}
+
+/** Profile badge earned on the server (`/me`, `/users/:username` → `badges`). `champion` = "Turnir g‘olibi". */
+export interface UserBadge {
+  code: string;
+  /** Times earned (e.g. tournaments won). */
+  count: number;
+  lastAt: number;
+}
+
+// Declaration merging: class tournaments (teacher "Sinf turniri").
+export interface TournamentInfo {
+  /** Class tournament: only the class's students (and its teacher) can join (`joinBlock` "members_only"). */
+  class?: { id: string; name: string } | null;
+}
+export interface TournamentCreatePayload {
+  /** The teacher of this class creates a class tournament (its students get a `tournament` notification). */
+  classId?: string;
 }

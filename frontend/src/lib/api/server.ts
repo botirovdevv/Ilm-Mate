@@ -12,6 +12,7 @@ import { useSession } from "@/lib/stores/session-store";
 import { SUBJECT_IDS, type MockUser } from "@/mocks/db/users";
 import type { DuelRecord } from "@/lib/realtime/duel-records";
 import type { PlayerSummary } from "@/lib/types/domain";
+import type { UserBadge } from "@/lib/types/events";
 
 /** Which mode's rating the profile cards, header and leaderboard show (default duel mode on home). */
 export const DISPLAY_MODE = "blitz";
@@ -47,6 +48,8 @@ export interface ServerProfile {
   createdAt: string;
   lastSeen: string;
   ratings: ServerRating[];
+  /** Badges earned on the server (`champion` = "Turnir g‘olibi"). */
+  badges?: UserBadge[];
 }
 interface ServerLeaderRow {
   rank: number;
@@ -122,6 +125,7 @@ export function profileToUser(p: ServerProfile, isMe: boolean): MockUser {
     lastSeen: online ? "hozir" : relTime(seen),
     role: p.role === "bot" ? "student" : p.role,
     isMe: isMe || undefined,
+    badges: p.badges ?? [],
   };
 }
 

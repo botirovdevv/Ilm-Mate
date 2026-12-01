@@ -182,11 +182,18 @@ export const reviewComments = pgTable("review_comments", {
 export const reports = pgTable("reports", {
   id: uuid("id").primaryKey().defaultRandom(),
   reporterId: uuid("reporter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  targetType: text("target_type", { enum: ["question", "user", "room"] }).notNull(),
+  targetType: text("target_type", { enum: ["question", "user", "room", "message", "post", "comment"] }).notNull(),
   targetId: text("target_id").notNull(),
   reason: text("reason").notNull(),
   status: text("status", { enum: ["open", "resolved", "rejected"] }).notNull().default("open"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // Moderation queue (src/moderation/): who wrote the reported content (the user for user reports), a text
+  // snapshot taken at report time (message / post text, recent chat lines), and how a moderator closed it.
+  contentAuthorId: uuid("content_author_id").references(() => users.id, { onDelete: "set null" }),
+  snapshot: jsonb("snapshot").$type<{ text?: string; lines?: { text: string; at: number }[]; communitySlug?: string; postId?: string }>(),
+  resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  action: text("action"),
 });
 
 /** Phone OTP codes (PRD §2.2). Only an HMAC of the code is stored. */
@@ -529,3 +536,6 @@ export * from "./schema-teacher.js";
 
 // Tournaments (src/db/schema-tournaments.ts)
 export * from "./schema-tournaments.js";
+
+// Moderation: sanctions (warn / ban), audit log, anti-cheat flag reviews (src/db/schema-moderation.ts)
+export * from "./schema-moderation.js";

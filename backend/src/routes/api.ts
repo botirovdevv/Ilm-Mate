@@ -21,6 +21,9 @@ import { teacherRouter } from "./teacher.js";
 import { tournamentsRouter } from "./tournaments.js";
 import { tierName, weeklyXp } from "../leagues/leagues.js";
 import { weekOf } from "../leagues/week.js";
+import { createReport, ModError } from "../moderation/moderation.js";
+import { moderationRouter } from "./moderation.js";
+import { badgesOf } from "../badges/badges.js";
 
 export const api = Router();
 const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
@@ -55,7 +58,7 @@ async function profile(userId: string, self = false) {
     peak: Math.round(r.peak),
     history: history.filter((h) => h.subjectId === r.subjectId && h.mode === r.mode).slice(-30).map((h) => Math.round(h.rating)),
   }));
-  return { ...(self ? selfUser(user) : publicUser(user)), weeklyXp: await weeklyXp(userId), leagueName: tierName(user.leagueTier), ratings };
+  return { ...(self ? selfUser(user) : publicUser(user)), weeklyXp: await weeklyXp(userId), leagueName: tierName(user.leagueTier), badges: await badgesOf(userId), ratings };
 }
 
 api.get(
@@ -226,13 +229,22 @@ api.post(
   "/reports",
   authRequired,
   wrap(async (req, res) => {
-    const body = z.object({ targetType: z.enum(["question", "user", "room"]), targetId: z.string(), reason: z.string().min(2).max(200) }).parse(req.body);
-    await db.insert(schema.reports).values({ ...body, reporterId: req.user!.id });
-    // PRD §3.7: a question with 3 reports is pulled from duels pending moderation.
-    if (body.targetType === "question") {
-      await db.update(schema.questions).set({ reportCount: sql`${schema.questions.reportCount} + 1` }).where(eq(schema.questions.id, body.targetId));
+    const body = z
+      .object({
+        targetType: z.enum(["question", "user", "room", "message", "post", "comment"]),
+        targetId: z.string().min(1).max(100),
+        reason: z.string().trim().min(2).max(200),
+        context: z.literal("chat").optional(),
+      })
+      .parse(req.body);
+    // PRD §3.7: a question with 3 reports is pulled from duels pending moderation (src/moderation/moderation.ts).
+    try {
+      const r = await createReport(req.user!.id, body);
+      res.json({ ok: true, ...r });
+    } catch (e) {
+      if (e instanceof ModError) return res.status(e.status).json({ error: e.code, ...e.extra });
+      throw e;
     }
-    res.json({ ok: true });
   }),
 );
 
@@ -318,3 +330,5 @@ api.use("/livekit/webhook", livekitWebhook);
 api.use(teacherRouter);
 // ---------- Tournaments (arena / swiss / knockout): routes/tournaments.ts, src/tournaments/ ----------
 api.use("/tournaments", tournamentsRouter);
+// ---------- Moderation queue (/mod, moderator + admin) and admin panel (/admin): routes/moderation.ts, src/moderation/ ----------
+api.use(moderationRouter);

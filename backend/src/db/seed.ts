@@ -163,6 +163,44 @@ async function main() {
     console.log(`Seeded ${samples.length} tournaments.`);
   }
 
+  // Moderation demo: the owner-facing demo user (aziz_dtm, the frontend's default session) is a platform admin —
+  // in the mock UI everyone sees /mod and /admin. Plus, once, the mock's open reports and pending questions.
+  await db.update(schema.users).set({ role: "admin" }).where(sql`${schema.users.username} = 'aziz_dtm'`);
+  const [{ n: reportCount }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.reports);
+  if (reportCount === 0) {
+    const pending = [
+      { id: "pq-1", subjectId: "math", topic: "Logarifmlar", stem: "$\\log_5 125$ ni hisoblang.", options: ["$3$", "$5$", "$25$", "$2$"], source: "teacher", author: "nilu_math" },
+      { id: "pq-2", subjectId: "physics", topic: "Kinematika", stem: "Erkin tushish tezlanishi taxminan nechaga teng?", options: ["$9{,}8\\ m/s^2$", "$8{,}9\\ m/s^2$", "$10{,}8\\ m/s^2$", "$1\\ m/s^2$"], source: "ai", author: null },
+      { id: "pq-3", subjectId: "uzlang", topic: "Morfologiya", stem: "«Kitobni» so‘zida nechta qo‘shimcha bor?", options: ["1", "2", "3", "0"], source: "notebook", author: "jasur_dtm" },
+    ];
+    for (const p of pending) {
+      await db
+        .insert(schema.questions)
+        .values({
+          id: p.id,
+          subjectId: p.subjectId,
+          topic: p.topic,
+          stem: p.stem,
+          options: p.options.map((text, i) => ({ id: "abcd"[i], text })),
+          correctAnswer: ["a"],
+          source: p.source,
+          authorId: p.author ? ids.get(p.author) : null,
+          status: "pending",
+        })
+        .onConflictDoNothing();
+    }
+    const demoReports = [
+      { by: "madina.m", type: "question" as const, target: "m8", reason: "Javob noto‘g‘ri", author: null },
+      { by: "dilnoza42", type: "question" as const, target: "h5", reason: "Savol tushunarsiz", author: null },
+      { by: "jasur_dtm", type: "user" as const, target: ids.get("bekzod89")!, reason: "Firibgarlik (cheat) shubhasi", author: ids.get("bekzod89")! },
+    ];
+    for (const r of demoReports) {
+      await db.insert(schema.reports).values({ reporterId: ids.get(r.by)!, targetType: r.type, targetId: r.target, reason: r.reason, contentAuthorId: r.author });
+      if (r.type === "question") await db.update(schema.questions).set({ reportCount: sql`${schema.questions.reportCount} + 1` }).where(sql`${schema.questions.id} = ${r.target}`);
+    }
+    console.log(`Seeded moderation demo: ${demoReports.length} reports, ${pending.length} pending questions; aziz_dtm is admin.`);
+  }
+
   const [{ count }] = await db.execute<{ count: string }>(sql`select count(*)::text as count from questions`).then((r) => r.rows);
   console.log(`Seeded: ${count} questions, ${people.length} users (incl. ${BOTS.length} bots).`);
   await pool.end();

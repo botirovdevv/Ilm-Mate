@@ -74,6 +74,35 @@ async function isCommunityAdmin(communityId: string, userId: string) {
   return !!m && m.status === "member" && (m.role === "owner" || m.role === "admin");
 }
 
+/** Class tournaments: the class's students and its teacher may play (same idea as community members_only). */
+export async function inClass(classId: string, userId: string, tx: Pick<typeof db, "query"> = db) {
+  const cls = await tx.query.classes.findFirst({ where: eq(schema.classes.id, classId) });
+  if (!cls) return false;
+  if (cls.teacherId === userId) return true;
+  return !!(await tx.query.classMembers.findFirst({ where: and(eq(schema.classMembers.classId, classId), eq(schema.classMembers.userId, userId)) }));
+}
+
+/** Student ids of a class (to notify them about a new class tournament). */
+export async function classStudentIds(classId: string) {
+  const rows = await db.select({ userId: schema.classMembers.userId }).from(schema.classMembers).where(eq(schema.classMembers.classId, classId));
+  return rows.map((r) => r.userId);
+}
+
+/** Class ids (of these) the viewer belongs to, as teacher or student, + class names. */
+async function classAccess(classIds: string[], viewerId?: string) {
+  if (!classIds.length) return { names: new Map<string, string>(), mine: new Set<string>() };
+  const cls = await db.select({ id: schema.classes.id, name: schema.classes.name, teacherId: schema.classes.teacherId }).from(schema.classes).where(inArray(schema.classes.id, classIds));
+  const mine = new Set(cls.filter((c) => c.teacherId === viewerId).map((c) => c.id));
+  if (viewerId) {
+    const rows = await db
+      .select({ classId: schema.classMembers.classId })
+      .from(schema.classMembers)
+      .where(and(eq(schema.classMembers.userId, viewerId), inArray(schema.classMembers.classId, classIds)));
+    for (const r of rows) mine.add(r.classId);
+  }
+  return { names: new Map(cls.map((c) => [c.id, c.name])), mine };
+}
+
 // ---------------------------------------------------------------- DTOs
 
 async function usersById(ids: string[]) {
@@ -107,6 +136,7 @@ export async function toInfos(rows: TRow[], viewerId?: string): Promise<Tourname
     ? await db.select().from(CM).where(and(eq(CM.userId, viewerId), inArray(CM.communityId, communityIds)))
     : [];
   const memberOf = new Map(memberships.map((m) => [m.communityId, m]));
+  const classes = await classAccess([...new Set(rows.map((r) => r.classId).filter((x): x is string => !!x))], viewerId);
   const ratings = viewerId
     ? await db.select().from(schema.ratings).where(eq(schema.ratings.userId, viewerId))
     : [];
@@ -124,6 +154,7 @@ export async function toInfos(rows: TRow[], viewerId?: string): Promise<Tourname
     let joinBlock: TournamentJoinBlock | null = null;
     if (!isOpenForJoin(t, now) || (me && me.withdrawn && t.format !== "arena")) joinBlock = "closed";
     else if (t.communityId && membership?.status !== "member") joinBlock = "members_only";
+    else if (t.classId && !classes.mine.has(t.classId)) joinBlock = "members_only";
     else if (!me && t.minRating !== null && myRating !== null && myRating < t.minRating) joinBlock = "rating_low";
     else if (!me && t.maxRating !== null && myRating !== null && myRating > t.maxRating) joinBlock = "rating_high";
     else if (!me && t.maxPlayers !== null && n >= t.maxPlayers) joinBlock = "full";
@@ -148,6 +179,7 @@ export async function toInfos(rows: TRow[], viewerId?: string): Promise<Tourname
       playerCount: n,
       organizer: t.organizer,
       community: community ? { slug: community.slug, name: community.name } : null,
+      class: t.classId ? { id: t.classId, name: classes.names.get(t.classId) ?? t.organizer } : null,
       prize: t.prize,
       prizeXp: t.prizeXp,
       registered: !!me && !me.withdrawn,
@@ -251,8 +283,16 @@ export async function tournamentDetail(id: string, viewerId?: string): Promise<T
   return { ...info, standings, games: gameDtos, bracket };
 }
 
-export async function listTournaments(viewerId: string | undefined, opts: { status: TournamentStatus | "all"; community?: string; mine?: boolean; limit: number }) {
+export async function listTournaments(viewerId: string | undefined, opts: { status: TournamentStatus | "all"; community?: string; mine?: boolean; classId?: string; limit: number }) {
   const conds = [];
+  // Class tournaments are listed only to the class (its teacher + students).
+  conds.push(
+    viewerId
+      ? sql`(${T.classId} is null or exists (select 1 from ${schema.classes} c where c.id = ${T.classId} and c.teacher_id = ${viewerId})
+             or exists (select 1 from ${schema.classMembers} m where m.class_id = ${T.classId} and m.user_id = ${viewerId}))`
+      : sql`${T.classId} is null`,
+  );
+  if (opts.classId) conds.push(eq(T.classId, opts.classId));
   if (opts.status !== "all") conds.push(eq(T.status, opts.status));
   else conds.push(inArray(T.status, ["upcoming", "live", "finished"]));
   if (opts.community) {
@@ -277,8 +317,16 @@ export async function createTournament(user: { id: string }, input: TournamentCr
   if (input.startsAt > now + 60 * 86_400_000) fail(400, "starts_too_late");
   if (input.minRating != null && input.maxRating != null && input.minRating >= input.maxRating) fail(400, "bad_rating_range");
   let communityId: string | null = null;
+  let classId: string | null = null;
   let organizer: string;
-  if (input.communitySlug) {
+  if (input.communitySlug && input.classId) fail(400, "bad_scope");
+  if (input.classId) {
+    const cls = /^[0-9a-f-]{36}$/i.test(input.classId) ? await db.query.classes.findFirst({ where: eq(schema.classes.id, input.classId) }) : undefined;
+    if (!cls) fail(404, "class_not_found");
+    if (cls!.teacherId !== user.id) fail(403, "not_class_teacher");
+    classId = cls!.id;
+    organizer = cls!.name;
+  } else if (input.communitySlug) {
     const c = await db.query.communities.findFirst({ where: eq(schema.communities.slug, input.communitySlug.toLowerCase()) });
     if (!c) fail(404, "community_not_found");
     if (!(await isCommunityAdmin(c!.id, user.id))) fail(403, "not_admin");
@@ -312,6 +360,7 @@ export async function createTournament(user: { id: string }, input: TournamentCr
       maxRating: input.maxRating ?? null,
       maxPlayers: input.format === "knockout" ? Math.min(input.maxPlayers ?? 16, 64) : (input.maxPlayers ?? null),
       communityId,
+      classId,
       createdBy: user.id,
       organizer,
       prize: input.prize?.trim() || null,
@@ -338,6 +387,7 @@ export async function joinTournament(id: string, userId: string) {
       const m = await tx.query.communityMembers.findFirst({ where: and(eq(CM.communityId, locked.communityId), eq(CM.userId, userId)) });
       if (m?.status !== "member") fail(403, "members_only");
     }
+    if (locked.classId && !(await inClass(locked.classId, userId, tx))) fail(403, "members_only");
     const rating = Math.round((await getRating(userId, locked.subjectId, locked.mode)).rating);
     if (locked.minRating !== null && rating < locked.minRating) fail(403, "rating_low", { minRating: locked.minRating, myRating: rating });
     if (locked.maxRating !== null && rating > locked.maxRating) fail(403, "rating_high", { maxRating: locked.maxRating, myRating: rating });

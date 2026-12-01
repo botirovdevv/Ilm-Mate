@@ -10,6 +10,8 @@ import { PlayerAvatar } from "@/components/game/player-avatar";
 import { ALL_QUESTIONS, USERS, useReports, type MockUser } from "@/lib/api";
 import { ContentTreeEditor } from "@/components/staff/content-tree-editor";
 import { cn } from "@/lib/utils";
+import { USE_BACKEND } from "@/lib/backend";
+import { ServerUsersTable, useAdminServerStats } from "@/components/staff/admin-server";
 
 type Tab = "content" | "users" | "settings";
 type Role = MockUser["role"];
@@ -24,17 +26,33 @@ const ROLES: { value: Role; label: string }[] = [
 /** Deterministic "duels today" figure for the mock dashboard. */
 const DUELS_TODAY = USERS.reduce((n, u) => n + (u.ratings.math?.games ?? 0), 0) * 3 + 418;
 
-export default function AdminPage() {
+/** Headline numbers: real mode from /admin/stats (components/staff/admin-server.tsx), mock from the mock DB. */
+const useStats: () => { denied: boolean; users: string; duels: string; reports: number } = USE_BACKEND ? useAdminServerStats : useMockStats;
+function useMockStats() {
   const reports = useReports();
+  return { denied: false, users: nf(USERS.length), duels: nf(DUELS_TODAY), reports: reports.filter((r) => r.status === "open").length };
+}
+
+export default function AdminPage() {
+  const stats = useStats();
   const [tab, setTab] = useState<Tab>("content");
-  const open = reports.filter((r) => r.status === "open").length;
+  const open = stats.reports;
+
+  if (stats.denied) {
+    return (
+      <div className="mx-auto max-w-[1000px] space-y-4">
+        <h1 className="text-[22px] font-bold text-fg">Admin</h1>
+        <p className="rounded-lg bg-elev px-4 py-10 text-center text-[15px] text-fg-muted">Bu bo‘lim faqat adminlar uchun.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-[1000px] space-y-4">
       <h1 className="text-[22px] font-bold text-fg">Admin</h1>
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
-        <BigStat label="O‘yinchi" value={nf(USERS.length)} />
-        <BigStat label="Bugun duel" value={nf(DUELS_TODAY)} />
+        <BigStat label="O‘yinchi" value={stats.users} />
+        <BigStat label="Bugun duel" value={stats.duels} />
         <Link href="/mod" className="rounded-lg hover:brightness-110">
           <BigStat label="Shikoyat" value={<span className={cn(open > 0 && "text-bad")}>{open}</span>} />
         </Link>
@@ -46,13 +64,13 @@ export default function AdminPage() {
           onChange={setTab}
           options={[
             { value: "content", label: "Kontent", count: ALL_QUESTIONS.length },
-            { value: "users", label: "Foydalanuvchilar", count: USERS.length },
+            { value: "users", label: "Foydalanuvchilar", count: USE_BACKEND ? undefined : USERS.length },
             { value: "settings", label: "Sozlamalar" },
           ]}
         />
         <div className="py-3">
           {tab === "content" && <ContentTreeEditor />}
-          {tab === "users" && <UsersTable />}
+          {tab === "users" && (USE_BACKEND ? <ServerUsersTable /> : <UsersTable />)}
           {tab === "settings" && <SystemSettings />}
         </div>
       </section>

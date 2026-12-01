@@ -36,7 +36,13 @@ const ERRORS: Record<string, string> = {
   telegram_expired: "Telegram kirishi eskirgan, qayta urinib ko‘ring.",
   google_invalid_token: "Google tekshiruvidan o‘tmadi.",
 };
+/** 403 `banned` from any login (or any request) → "blocked until … / permanently" + the moderator's reason. */
+export const bannedText = (b: Record<string, unknown>) => {
+  const until = typeof b.until === "number" ? new Date(b.until).toLocaleString("uz-UZ", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null;
+  return `Hisobingiz bloklangan${until ? ` (${until} gacha)` : " (muddatsiz)"}${typeof b.reason === "string" && b.reason ? `: ${b.reason}` : ""}.`;
+};
 const errText = (e: unknown) => {
+  if (e instanceof ApiError && e.body.error === "banned") return bannedText(e.body);
   if (e instanceof ApiError) {
     const base = ERRORS[e.body.error ?? ""] ?? `Xatolik (${e.status}).`;
     if (e.body.error === "invalid_code" && e.body.attemptsLeft != null) return `${base} Qolgan urinishlar: ${e.body.attemptsLeft}.`;
@@ -100,7 +106,11 @@ export function RealLogin() {
   const [devName, setDevName] = useState(() => useSession.getState().user.username);
 
   useEffect(() => {
-    getProviders().then(setProviders, () => setOffline(true));
+    // `?banned=1`: sent here after a request answered 403 `banned` (lib/backend.ts); a login attempt shows the details.
+    const banned = new URLSearchParams(window.location.search).get("banned") === "1";
+    getProviders()
+      .then(setProviders, () => setOffline(true))
+      .then(() => banned && setError("Hisobingiz moderator tomonidan bloklangan."));
   }, []);
 
   const showGoogle = !!GOOGLE_CLIENT_ID && !!providers?.google;

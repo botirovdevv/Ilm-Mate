@@ -5,6 +5,7 @@ import { CornerDownLeft, Search } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { ALL_LEAVES } from "./nav-config";
+import { useNavAllowed } from "@/lib/api/moderation";
 import { useCommand } from "./command-store";
 
 export function CommandPalette() {
@@ -12,6 +13,8 @@ export function CommandPalette() {
   const { open, setOpen } = useCommand();
   const [q, setQ] = useState("");
   const [cursor, setCursor] = useState(0);
+  const allowed = useNavAllowed();
+  const [modOk, adminOk] = [allowed("mod"), allowed("admin")];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -27,8 +30,9 @@ export function CommandPalette() {
 
   const items = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return ALL_LEAVES.filter((i) => !needle || i.label.toLowerCase().includes(needle));
-  }, [q]);
+    const ok = (key: string) => (key === "mod" ? modOk : key === "admin" ? adminOk : true);
+    return ALL_LEAVES.filter((i) => ok(i.key) && (!needle || i.label.toLowerCase().includes(needle)));
+  }, [q, modOk, adminOk]);
 
   useEffect(() => setCursor(0), [q, open]);
 

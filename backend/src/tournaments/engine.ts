@@ -11,6 +11,7 @@ import { activeDuels, Duel, isBusy, type DuelEndInfo } from "../realtime/duel.js
 import { emitToUser, isOnline } from "../realtime/hub.js";
 import type { Matchmaker } from "../realtime/matchmaker.js";
 import { awardXp } from "../leagues/leagues.js";
+import { awardBadge, BADGE_CHAMPION } from "../badges/badges.js";
 import { notifyTournament, subjectName, type TournamentNotice } from "../social/notifications.js";
 import { arenaPairings, knockoutState, nextPow2, pointsFor, swissPairings, type GameLite } from "./pairing.js";
 import { endsAtOf, orderPlayers, toInfos, toLite, tournamentDetail, type GRow, type PRow, type TRow } from "./tournaments.js";
@@ -399,6 +400,8 @@ async function finish(t: TRow) {
       const xp = prize > 0 ? await awardXp(tx, r.userId, prize) : 0;
       granted.set(r.userId, xp);
       await tx.update(P).set({ rank: i + 1, prizeXp: xp }).where(and(eq(P.tournamentId, t.id), eq(P.userId, r.userId)));
+      // "Turnir g‘olibi" profile badge for the winner (one per tournament won), only if they actually played.
+      if (i === 0 && r.row.games > 0) await awardBadge(tx, r.userId, BADGE_CHAMPION, t.id);
     }
   });
   for (const [i, r] of ordered.entries()) {

@@ -38,6 +38,7 @@ import {
 import { extractPdfText, groundedAnswer, MAX_SOURCE_CHARS, useDbHydrated, type AnswerPart, type PromptKind } from "./notebook";
 import type { NotebookUsage } from "@/lib/types/events";
 import { createRoomServer, useRoomsServer } from "./rooms-server";
+import { reportServer } from "./moderation-server";
 
 /** Mock users, plus (real mode) users the social layer has loaded from the server (friends, chat peers). */
 export const userById = (id: string): MockUser | undefined => knownUser(id) ?? mockUserById(id);
@@ -506,7 +507,9 @@ export function addComment(duelId: string, questionId: string, text: string) {
 }
 
 // ---------- Reports / moderation ----------
-export function report(target: string, targetType: "question" | "user" | "room", reason: string) {
+/** Real mode: POST /reports (moderation queue, ./moderation-server.ts). `context: "chat"` = reported from a DM thread. */
+export function report(target: string, targetType: "question" | "user" | "room", reason: string, context?: "chat") {
+  if (USE_BACKEND) return void reportServer(target, targetType, reason, context);
   db().set((s) => ({ reports: [{ id: uid(), reporterId: ME_ID, target, targetType, reason, at: Date.now(), status: "open" }, ...s.reports] }));
 }
 export function useReports() {

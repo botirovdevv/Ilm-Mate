@@ -103,14 +103,14 @@ export async function chooseUsername(username: string, name?: string): Promise<A
   return s;
 }
 
-function goToLogin() {
+function goToLogin(query = "") {
   if (typeof window === "undefined") return;
   const parts = window.location.pathname.split("/").filter(Boolean);
   // `localePrefix: "as-needed"`: the default locale has no prefix (/register, not /uz/register).
   const locale = ["uz", "ru", "en"].includes(parts[0]) ? parts.shift()! : "uz";
   // Public pages (landing, sign-in, sign-up) stay put when logged out.
   if (parts.length === 0 || parts[0] === "login" || parts[0] === "register") return;
-  window.location.assign(`/${locale}/login`);
+  window.location.assign(`/${locale}/login${query}`);
 }
 
 /** Returns the cached JWT; in development logs in the session user via dev-login; otherwise sends to /login. */
@@ -132,8 +132,13 @@ async function devLogin(): Promise<string> {
   return (await loginWith("dev-login", { username, name })).token;
 }
 
-function onUnauthorized(status: number) {
+function onUnauthorized(status: number, body?: ApiError["body"]) {
   if (status === 401) logout();
+  // A moderator banned this account: drop the session; the login page explains (and refuses new logins).
+  if (status === 403 && body?.error === "banned") {
+    logout();
+    goToLogin("?banned=1");
+  }
 }
 
 export async function apiGet<T>(path: string): Promise<T> {
@@ -141,7 +146,7 @@ export async function apiGet<T>(path: string): Promise<T> {
   try {
     return await request<T>("GET", path, undefined, token);
   } catch (e) {
-    if (e instanceof ApiError) onUnauthorized(e.status);
+    if (e instanceof ApiError) onUnauthorized(e.status, e.body);
     throw e;
   }
 }
@@ -151,7 +156,7 @@ export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   try {
     return await request<T>("POST", path, body, token);
   } catch (e) {
-    if (e instanceof ApiError) onUnauthorized(e.status);
+    if (e instanceof ApiError) onUnauthorized(e.status, e.body);
     throw e;
   }
 }
@@ -162,7 +167,7 @@ export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form });
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
-    onUnauthorized(res.status);
+    onUnauthorized(res.status, json);
     throw new ApiError(res.status, json);
   }
   return json as T;
@@ -174,7 +179,7 @@ export async function apiRequest<T>(method: string, path: string, body?: unknown
   try {
     return await request<T>(method, path, body, token);
   } catch (e) {
-    if (e instanceof ApiError) onUnauthorized(e.status);
+    if (e instanceof ApiError) onUnauthorized(e.status, e.body);
     throw e;
   }
 }

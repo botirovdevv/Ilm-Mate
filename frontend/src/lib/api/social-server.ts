@@ -303,7 +303,7 @@ export function useUnreadServer(): { messages: number; notifications: number } {
 }
 
 // ---------- Live updates (Socket.IO) ----------
-const TOAST_KINDS: AppNotification["kind"][] = ["friend_request", "friend_accepted", "duel_invite", "rematch_missed", "daily_turn", "league", "community", "assignment", "tournament"];
+const TOAST_KINDS: AppNotification["kind"][] = ["friend_request", "friend_accepted", "duel_invite", "rematch_missed", "daily_turn", "league", "community", "assignment", "tournament", "moderation"];
 
 /**
  * Mount once in the app shell (real mode). Keeps message/notification caches in sync with the server:

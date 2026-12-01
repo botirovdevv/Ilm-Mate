@@ -167,7 +167,7 @@ export const BADGES: Badge[] = [
 // ---------- Notifications ----------
 export interface Notification {
   id: string;
-  kind: "duel_invite" | "daily_turn" | "friend_request" | "friend_accepted" | "rematch_missed" | "duel_result" | "streak" | "league" | "room" | "badge" | "assignment" | "community" | "tournament";
+  kind: "duel_invite" | "daily_turn" | "friend_request" | "friend_accepted" | "rematch_missed" | "duel_result" | "streak" | "league" | "room" | "badge" | "assignment" | "community" | "tournament" | "moderation";
   text: string;
   href: string;
   at: number;

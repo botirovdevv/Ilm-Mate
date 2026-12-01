@@ -7,6 +7,7 @@ import { LogoMark } from "@/components/brand/logo";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { useSession } from "@/lib/stores/session-store";
 import { useUnreadCounts } from "@/lib/api";
+import { useNavAllowed } from "@/lib/api/moderation";
 import { cn } from "@/lib/utils";
 import { MOBILE_TABS, NAV_SECTIONS } from "./nav-config";
 import { isActive, sectionActive } from "./app-sidebar";
@@ -43,6 +44,7 @@ export function MobileTabBar() {
   const pathname = usePathname();
   const user = useSession((s) => s.user);
   const [menu, setMenu] = useState(false);
+  const allowed = useNavAllowed();
   return (
     <>
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-black/30 bg-sidebar pb-[env(safe-area-inset-bottom)] lg:hidden">
@@ -84,7 +86,7 @@ export function MobileTabBar() {
                     <Icon className="size-4" style={{ color: s.color }} /> {s.label}
                   </p>
                   <div className="grid grid-cols-2 gap-1">
-                    {s.groups.flat().map((leaf) => {
+                    {s.groups.flat().filter((leaf) => allowed(leaf.key)).map((leaf) => {
                       const L = leaf.icon;
                       return (
                         <Link key={leaf.key} href={leaf.href} onClick={() => setMenu(false)} className="flex h-11 items-center gap-2.5 rounded-md px-2.5 text-[14px] font-semibold text-fg hover:bg-white/10">

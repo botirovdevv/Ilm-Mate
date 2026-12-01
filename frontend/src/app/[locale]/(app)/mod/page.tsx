@@ -11,11 +11,18 @@ import { MathText } from "@/components/game/math-text";
 import { decidePending, questionById, resolveReport, timeAgo, usePending, useReports, userById } from "@/lib/api";
 import type { PendingQuestion, Report } from "@/mocks/db/world";
 import { cn } from "@/lib/utils";
+import { USE_BACKEND } from "@/lib/backend";
+import { ServerModeration } from "@/components/staff/moderation-server";
 
 type Tab = "reports" | "queue" | "duels";
 
-/** Compact moderation queues: one-line rows with two action keys. */
+/** Real mode: the server queue (components/staff/moderation-server.tsx); mock mode: the local mock queues below. */
 export default function ModerationPage() {
+  return USE_BACKEND ? <ServerModeration /> : <MockModeration />;
+}
+
+/** Compact moderation queues: one-line rows with two action keys. */
+function MockModeration() {
   const reports = useReports();
   const pending = usePending();
   const [tab, setTab] = useState<Tab>("reports");

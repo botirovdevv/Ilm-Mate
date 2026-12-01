@@ -2,7 +2,7 @@
 
 import { toast } from "sonner";
 import {
-  Award, Bell, ClipboardList, DoorOpen, Flag, Flame, Hourglass, Medal, RotateCcw, Settings, Swords, Trophy, UserCheck, UserPlus, UsersRound, type LucideIcon,
+  Award, Bell, ClipboardList, DoorOpen, Flag, Flame, Hourglass, Medal, RotateCcw, Settings, ShieldAlert, Swords, Trophy, UserCheck, UserPlus, UsersRound, type LucideIcon,
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { EmptyLine, TitleRow } from "@/components/social/ui";
@@ -26,6 +26,7 @@ const KIND: Record<Kind, { icon: LucideIcon; color: string }> = {
   assignment: { icon: ClipboardList, color: "#4b9bea" },
   community: { icon: UsersRound, color: "#e8a33d" },
   tournament: { icon: Medal, color: "#f2c14e" },
+  moderation: { icon: ShieldAlert, color: "#fa6a5b" },
 };
 
 export default function NotificationsPage() {

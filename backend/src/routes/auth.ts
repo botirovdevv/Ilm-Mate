@@ -11,6 +11,14 @@ import { AuthError, createUser, loginWithIdentity, selfUser, setUsername, USERNA
 import { verifyTelegramAuth } from "../login/telegram.js";
 import { verifyGoogleIdToken } from "../login/google.js";
 import { phoneLoginEnabled, requestOtp, verifyOtp } from "../login/otp.js";
+import { activeBan } from "../moderation/bans.js";
+
+/** Login of a banned account → 403 `banned` (+ until, reason) instead of a session. */
+function notBanned(user: DbUser) {
+  const ban = activeBan(user.id);
+  if (ban) throw new AuthError(403, "banned", { until: ban.until, reason: ban.reason });
+  return user;
+}
 
 export const auth = Router();
 
@@ -23,7 +31,7 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Re
   });
 
 const session = (user: DbUser, isNew: boolean) => ({
-  token: signToken({ id: user.id, username: user.username }),
+  token: signToken({ id: user.id, username: notBanned(user).username }),
   user: selfUser(user),
   isNew,
   needsUsername: !user.usernameSet,

@@ -218,6 +218,8 @@ async function arena(players: Player[]) {
   check(draws.every((g: any) => g.pointsA === g.pointsB && g.pointsA >= 1), "draws (both wrong) give 1 (2 on fire) each");
   check(done.standings.every((s: any, i: number) => s.rank === i + 1), "ranks 1..n");
   check(top.prizeXp > 0 && done.standings[1].prizeXp > 0, `prize XP granted (1st ${top.prizeXp}, 2nd ${done.standings[1].prizeXp})`);
+  const champBadge = async (u: string) => ((await rest().get(`/users/${u}`)).body.badges ?? []).find((b: any) => b.code === "champion");
+  check((await champBadge(p1.username))?.count === 1 && !(await champBadge(done.standings[1].user.username)), "“Turnir g‘olibi” badge on the winner’s profile only");
   await waitFor("result notification", async () => p1.notes.some((n) => n.text.includes("tugadi") && n.text.includes("1-o‘rin")), 5000);
   check(true, "result notification: 1-o‘rin");
   check(p1.updates.some((u) => u.id === id && u.status === "live" && u.standings.length === 4), "live tournament.updated pushed while playing");
@@ -295,6 +297,8 @@ async function knockout(players: Player[]) {
   check(JSON.stringify(order) === JSON.stringify([k1.id, k2.id, k3.id, k4.id, k5.id]), "ranks: champion, finalist, semis by seed, round 1 loser");
   check(done.standings[1].eliminatedRound === 3 && done.standings[0].eliminatedRound === null && done.standings[4].eliminatedRound === 1, "eliminated rounds stored");
   check(done.standings[0].prizeXp > 0, `champion prize XP ${done.standings[0].prizeXp}`);
+  const badges = (await rest(k1.token).get("/me")).body.badges ?? [];
+  check(badges.some((b: any) => b.code === "champion" && b.count === 1), "knockout champion gets the “Turnir g‘olibi” badge (/me)");
 }
 
 async function main() {

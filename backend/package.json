@@ -20,7 +20,9 @@
     "smoke:communities": "tsx scripts/smoke-communities.ts",
     "smoke:rooms": "tsx scripts/smoke-rooms.ts",
     "smoke:teacher": "tsx scripts/smoke-teacher.ts",
-    "smoke:tournaments": "tsx scripts/smoke-tournaments.ts"
+    "smoke:tournaments": "tsx scripts/smoke-tournaments.ts",
+    "smoke:moderation": "tsx scripts/smoke-moderation.ts",
+    "make-admin": "tsx scripts/make-admin.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

@@ -20,3 +20,8 @@ export function emitToUser<E extends keyof ServerToClientEvents>(userId: string,
 export function isOnline(userId: string) {
   return (io?.sockets.adapter.rooms.get(userRoom(userId))?.size ?? 0) > 0;
 }
+
+/** Drops every socket of the user (e.g. right after a moderator bans them; the handshake then refuses them). */
+export function disconnectUser(userId: string) {
+  io?.in(userRoom(userId)).disconnectSockets(true);
+}
