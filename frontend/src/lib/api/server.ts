@@ -32,6 +32,8 @@ interface ServerRating {
   history: number[];
 }
 export interface ServerProfile {
+  /** Own profile (/me) only: linked login methods (phone / email masked). */
+  linked?: { telegram: boolean; google: boolean; phone: string | null; email: string | null };
   id: string;
   username: string;
   name: string;

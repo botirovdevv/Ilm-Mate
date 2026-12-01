@@ -539,3 +539,6 @@ export * from "./schema-tournaments.js";
 
 // Moderation: sanctions (warn / ban), audit log, anti-cheat flag reviews (src/db/schema-moderation.ts)
 export * from "./schema-moderation.js";
+
+// Email + password login: verified credentials + emailed verify/reset tokens (src/db/schema-email.ts)
+export * from "./schema-email.js";

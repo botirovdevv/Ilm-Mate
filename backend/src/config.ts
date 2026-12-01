@@ -21,6 +21,15 @@ const Env = z.object({
   ESKIZ_EMAIL: z.string().optional().default(""),
   ESKIZ_PASSWORD: z.string().optional().default(""),
   ESKIZ_FROM: z.string().default("4546"),
+  // ---- Email + password login (src/login/email-auth.ts). Production needs RESEND_API_KEY; dev prints emails to the log. ----
+  /** Resend API key (sending access). Empty = console sender (development only). */
+  RESEND_API_KEY: z.string().optional().default(""),
+  /** From header, e.g. "Ilm-Mate <no-reply@mail.usm0n.uz>" (the domain must be verified in Resend). */
+  EMAIL_FROM: z.string().default("Ilm-Mate <no-reply@mail.usm0n.uz>"),
+  /** Public frontend origin used in emailed links (verify / reset), no trailing slash. */
+  APP_URL: z.string().default("http://localhost:3000"),
+  /** Min seconds between two emails (verify / reset) to the same address. Tests lower it. */
+  EMAIL_RESEND_SEC: z.coerce.number().int().min(1).default(60),
   /** Dev login is on outside production; set to 1 to force it on (e.g. a demo deployment). */
   ALLOW_DEV_LOGIN: z.string().optional().default(""),
   // ---- Daily (async) duels ----

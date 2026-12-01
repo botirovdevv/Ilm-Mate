@@ -6,6 +6,8 @@ import { useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
 import { Field, Input } from "@/components/kit";
 import { useSession } from "@/lib/stores/session-store";
+import { Divider } from "./auth-shell";
+import { EmailAuthForm } from "./email-auth";
 import {
   ApiError,
   chooseUsername,
@@ -90,8 +92,51 @@ const Terms = () => (
   </p>
 );
 
-/** Real sign-in (PRD §2.2): Telegram widget, Google Identity Services, phone OTP (+ dev login in development). Used by /login and /register when the backend is on; accounts are created on first sign-in. */
-export function RealLogin() {
+/** Onboarding step after a first sign-in (any method): pick the permanent username. Also used by /verify-email. */
+export function UsernameStep({ session, onDone }: { session: AuthSession; onDone: (s: AuthSession) => void }) {
+  const [username, setUsername] = useState(session.user.username.startsWith("user_") ? "" : session.user.username);
+  const [name, setName] = useState(session.user.name === "Foydalanuvchi" ? "" : session.user.name);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <Heading title="Foydalanuvchi nomi" desc="Profilingiz va reyting jadvalida shu nom ko‘rinadi." />
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError("");
+          try {
+            onDone(await chooseUsername(username, name.trim() || undefined));
+          } catch (err) {
+            setError(errText(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Field label="Ism">
+          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Aziz" maxLength={60} />
+        </Field>
+        <Field label="Foydalanuvchi nomi" hint="3–20 belgi: lotin harflari, raqam, _ yoki .">
+          <Input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 20))} autoFocus placeholder="aziz_dtm" />
+        </Field>
+        {error && <p className="text-[13px] text-bad" role="alert">{error}</p>}
+        <PressKey tone="primary" size="lg" block type="submit" disabled={busy || username.length < 3}>
+          Davom etish
+        </PressKey>
+      </form>
+    </>
+  );
+}
+
+/**
+ * Real sign-in (PRD §2.2): Telegram widget, Google Identity Services, phone OTP, email + password (+ dev login in
+ * development). Used by /login and /register when the backend is on; provider accounts are created on first sign-in,
+ * email accounts after the emailed link is opened (/verify-email).
+ */
+export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
   const router = useRouter();
   const [providers, setProviders] = useState<Providers | null>(null);
   const [offline, setOffline] = useState(false);
@@ -101,8 +146,7 @@ export function RealLogin() {
   const [phone, setPhone] = useState("+998 ");
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | undefined>();
-  const [username, setUsername] = useState("");
-  const [name, setName] = useState("");
+  const [pending, setPending] = useState<AuthSession | null>(null);
   const [devName, setDevName] = useState(() => useSession.getState().user.username);
 
   useEffect(() => {
@@ -116,13 +160,13 @@ export function RealLogin() {
   const showGoogle = !!GOOGLE_CLIENT_ID && !!providers?.google;
   const showTelegram = !!TELEGRAM_BOT && !!providers?.telegram;
   const showPhone = !!providers?.phone;
+  const showEmail = !!providers?.email;
   const showDev = DEV_LOGIN && !!providers?.dev;
 
   const finish = (s: AuthSession) => {
     setError("");
     if (s.needsUsername) {
-      setUsername(s.user.username.startsWith("user_") ? "" : s.user.username);
-      setName(s.user.name === "Foydalanuvchi" ? "" : s.user.name);
+      setPending(s);
       setStep("username");
       return;
     }
@@ -189,24 +233,7 @@ export function RealLogin() {
 
   const errorLine = error ? <p className="text-[13px] text-bad" role="alert">{error}</p> : null;
 
-  if (step === "username")
-    return (
-      <>
-        <Heading title="Foydalanuvchi nomi" desc="Profilingiz va reyting jadvalida shu nom ko‘rinadi." />
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void run(async () => finish(await chooseUsername(username, name.trim() || undefined))); }}>
-          <Field label="Ism">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Aziz" maxLength={60} />
-          </Field>
-          <Field label="Foydalanuvchi nomi" hint="3–20 belgi: lotin harflari, raqam, _ yoki .">
-            <Input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, "").slice(0, 20))} autoFocus placeholder="aziz_dtm" />
-          </Field>
-          {errorLine}
-          <PressKey tone="primary" size="lg" block type="submit" disabled={busy || username.length < 3}>
-            Davom etish
-          </PressKey>
-        </form>
-      </>
-    );
+  if (step === "username" && pending) return <UsernameStep session={pending} onDone={finish} />;
 
   if (step === "phone")
     return (
@@ -256,7 +283,7 @@ export function RealLogin() {
       </>
     );
 
-  const none = !showGoogle && !showTelegram && !showPhone && !showDev;
+  const none = !showGoogle && !showTelegram && !showPhone && !showEmail && !showDev;
   return (
     <>
       <div className="space-y-2">
@@ -269,6 +296,12 @@ export function RealLogin() {
         )}
         {none && <p className="text-[13.5px] text-fg-muted">Kirish usullari hali sozlanmagan.</p>}
       </div>
+      {showEmail && (
+        <div>
+          {(showGoogle || showTelegram || showPhone) && <Divider />}
+          <EmailAuthForm mode={mode} onSession={finish} />
+        </div>
+      )}
       {showDev && (
         <form
           className="space-y-2 rounded-lg border border-dashed border-line p-3"

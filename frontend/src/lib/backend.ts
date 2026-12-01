@@ -2,7 +2,7 @@
 
 /**
  * Real backend access (used when NEXT_PUBLIC_USE_MOCK=0). See backend/CLAUDE.md for endpoints.
- * Login: Telegram / Google / phone OTP via the /login page (see `loginWith`), or the demo `dev-login`
+ * Login: Telegram / Google / phone OTP / email + password via the /login page (see `loginWith`), or the demo `dev-login`
  * in development. Every method returns the same JWT, cached in localStorage.
  */
 import { useSession } from "@/lib/stores/session-store";
@@ -33,6 +33,8 @@ export interface Providers {
   telegram: boolean;
   google: boolean;
   phone: boolean;
+  /** Email + password (backend has a mailer: Resend in production, console in development). */
+  email?: boolean;
   dev: boolean;
 }
 
@@ -103,13 +105,56 @@ export async function chooseUsername(username: string, name?: string): Promise<A
   return s;
 }
 
+const PUBLIC_PAGES = new Set(["login", "register", "verify-email", "forgot-password", "reset-password"]);
+
+// ---------- Email + password (backend/src/login/email-auth.ts) ----------
+type Locale = "uz" | "ru" | "en";
+function currentLocale(): Locale {
+  if (typeof window === "undefined") return "uz";
+  const first = window.location.pathname.split("/").filter(Boolean)[0];
+  return first === "ru" || first === "en" ? first : "uz";
+}
+
+/**
+ * Sign-up: sends a verification link (no session yet). `link: true` (settings, logged in) adds email + password to
+ * the current account instead. The response is the same whether or not the address already has an account.
+ */
+export const emailRegister = (body: { email: string; password: string; name?: string }, opts: { link?: boolean } = {}) =>
+  request<{ ok: true; email: string; expiresIn: number }>("POST", "/auth/email/register", { ...body, locale: currentLocale() }, opts.link ? getToken() : null);
+
+/** Opens the emailed link → session (new account: `needsUsername`). `linked` = email added to an existing account. */
+export async function emailVerify(token: string): Promise<AuthSession & { linked: boolean }> {
+  const s = await request<AuthSession & { linked: boolean }>("POST", "/auth/email/verify", { token });
+  setSession(s);
+  return s;
+}
+
+export const emailResend = (email: string) => request<{ ok: true }>("POST", "/auth/email/resend", { email, locale: currentLocale() });
+
+export async function emailLogin(email: string, password: string): Promise<AuthSession> {
+  const s = await request<AuthSession>("POST", "/auth/email/login", { email, password });
+  setSession(s);
+  return s;
+}
+
+export const emailForgot = (email: string) => request<{ ok: true }>("POST", "/auth/email/forgot", { email, locale: currentLocale() });
+
+export async function emailReset(token: string, password: string): Promise<AuthSession> {
+  const s = await request<AuthSession>("POST", "/auth/email/reset", { token, password });
+  setSession(s);
+  return s;
+}
+
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  request<{ ok: true }>("POST", "/auth/email/password", { currentPassword, newPassword }, getToken());
+
 function goToLogin(query = "") {
   if (typeof window === "undefined") return;
   const parts = window.location.pathname.split("/").filter(Boolean);
   // `localePrefix: "as-needed"`: the default locale has no prefix (/register, not /uz/register).
   const locale = ["uz", "ru", "en"].includes(parts[0]) ? parts.shift()! : "uz";
   // Public pages (landing, sign-in, sign-up) stay put when logged out.
-  if (parts.length === 0 || parts[0] === "login" || parts[0] === "register") return;
+  if (parts.length === 0 || PUBLIC_PAGES.has(parts[0])) return;
   window.location.assign(`/${locale}/login${query}`);
 }
 

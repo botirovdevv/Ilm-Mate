@@ -8,6 +8,7 @@ import { auth } from "./auth.js";
 import { friendIds, social } from "./social.js";
 import { wrap } from "./wrap.js";
 import { publicUser, selfUser } from "../login/accounts.js";
+import { emailLoginOf } from "../login/email-auth.js";
 import { aiEnabled, explainAnswer, generateQuiz } from "../ai/openai.js";
 import { toFull } from "../realtime/data.js";
 import { challengeInfo, createChallenge, findChallenge, statusOf } from "../realtime/challenges.js";
@@ -58,7 +59,7 @@ async function profile(userId: string, self = false) {
     peak: Math.round(r.peak),
     history: history.filter((h) => h.subjectId === r.subjectId && h.mode === r.mode).slice(-30).map((h) => Math.round(h.rating)),
   }));
-  return { ...(self ? selfUser(user) : publicUser(user)), weeklyXp: await weeklyXp(userId), leagueName: tierName(user.leagueTier), badges: await badgesOf(userId), ratings };
+  return { ...(self ? selfUser(user, await emailLoginOf(userId)) : publicUser(user)), weeklyXp: await weeklyXp(userId), leagueName: tierName(user.leagueTier), badges: await badgesOf(userId), ratings };
 }
 
 api.get(

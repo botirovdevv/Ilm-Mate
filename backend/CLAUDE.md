@@ -23,6 +23,9 @@ pnpm dev                    # http://localhost:4000  (REST: /api, Socket.IO on t
 pnpm typecheck
 pnpm smoke                  # e2e: two users play a full duel over Socket.IO (server must be running)
 pnpm test:auth              # Telegram hash unit checks + (server up) phone OTP / onboarding / Telegram e2e
+pnpm test:email             # e2e: email sign-up → emailed link (dev outbox) → verify → login, wrong password, unverified, resend,
+                            #   forgot/reset, change password, link to an existing account, rate limits
+                            #   (server in development without RESEND_API_KEY; start it AND the script with EMAIL_RESEND_SEC=3)
 pnpm smoke:social           # e2e: friend link (/d/:code) duel, rematch accept/decline, bot rematch
 pnpm smoke:daily            # e2e: daily (async) duels over REST; start the server with DAILY_SWEEP_MS=2000 and pass the same env
 pnpm smoke:messages         # e2e: friends, DMs (live + pagination + unread), duel invite via message, notifications, block
@@ -74,11 +77,13 @@ src/
   rating/glicko.ts      Glicko-2 wrapper (min RD 50, provisional RD > 110)
   routes/api.ts         REST endpoints (mounts routes/auth.ts at /api/auth)
   routes/daily.ts       /api/daily REST (mounted from api.ts)
-  routes/auth.ts        login endpoints: dev-login, telegram, google, phone OTP, username onboarding
+  routes/auth.ts        login endpoints: dev-login, telegram, google, phone OTP, email + password, username onboarding
   routes/social.ts      friends, suggestions, block, messages, notifications, unread (mounted on /api)
   routes/leagues.ts     /api/leagues REST (mounted from api.ts)
   login/                accounts.ts (identities → users, default ratings, publicUser), telegram.ts (hash check),
-                        google.ts (ID token via JWKS), otp.ts (codes + limits), sms.ts (console / Eskiz stub)
+                        google.ts (ID token via JWKS), otp.ts (codes + limits), sms.ts (console / Eskiz stub),
+                        email-auth.ts (email + password flows, argon2id, tokens, limits), mailer.ts (Resend / console + Uzbek templates)
+  db/schema-email.ts    email_logins (verified email + password hash per user), email_tokens (verify / reset links, hashed)
   ai/openai.ts          explainAnswer(), generateQuiz(), embedTexts(), answerFromPassages(), imageToText()
   notebooks/
     extract.ts          file type check (extension + magic bytes), text extraction (PDF/DOCX/TXT, images via AI), chunking
@@ -110,6 +115,7 @@ badges/badges.ts      awardBadge() / badgesOf() — `champion` ("Turnir g‘olib
 scripts/smoke-moderation.ts, scripts/make-admin.ts
 scripts/smoke-duel.ts   end-to-end duel test
 scripts/test-auth.ts    auth tests
+scripts/test-email.ts   email + password login end to end (pnpm test:email)
 scripts/smoke-social.ts friend link duel + rematch (human and bot) + error cases  (pnpm smoke:social)
 scripts/smoke-daily.ts  daily duels: full play, per-question timeout, late answer, expiry job, forfeit/decline/resign, random seek, bot (pnpm smoke:daily)
 scripts/smoke-messages.ts social layer between two users (pnpm smoke:messages)
@@ -140,12 +146,20 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 - Never return raw user rows: use `publicUser()` (others) / `selfUser()` (own `/me`) from `login/accounts.ts`; they strip phone/email/identity ids.
 - OTP: 6 digits, HMAC-hashed with `JWT_SECRET`, 5 min TTL, 5 attempts, 1 request/60 s and 5/hour per phone, 20/hour per IP (in memory). In non-production with the console sender the response includes `devCode`.
 - `dev-login` works only when `NODE_ENV != production` (or `ALLOW_DEV_LOGIN=1`).
+- **Email + password** (`login/email-auth.ts`, on when `RESEND_API_KEY` is set or outside production; `providers.email`):
+  - Credentials live in `email_logins` (user_id PK, unique lower-cased `email`, argon2id `password_hash` via `@node-rs/argon2`), never on `users`, so no user row can leak a hash. `users.email` stays the Google profile email (unrelated).
+  - **Sign-up = verify first**: `POST /auth/email/register` stores the pending account (hash + name) in `email_tokens` (kind `verify`, user_id null) and emails a link `APP_URL[/ru|/en]/verify-email?token=…`; the user is created only when the link is opened (`POST /auth/email/verify` → session, `isNew`, `needsUsername` → same username onboarding). Login with an unverified address → 403 `email_not_verified` (only when the password matches the pending sign-up; otherwise 401 `invalid_credentials`).
+  - Tokens: 32 random bytes (base64url), only SHA-256 stored, single use (atomic `used_at`), newest link per address+kind wins; verify 24 h, reset 60 min; rows > 7 days are deleted.
+  - No enumeration: register / resend / forgot answer the same for known and unknown addresses (an existing owner gets an "already registered" email with a reset link instead); login misses spend a dummy argon2 verify.
+  - Linking: register with a Bearer token = add email + password to that account (409 `already_linked` / `email_in_use`); verify then attaches it and returns that account's session (`linked: true`).
+  - Limits (in memory, per process): emails per address 1 per `EMAIL_RESEND_SEC` (60 s) + 5/h, 20/h per IP (counted for unknown addresses too); login failures 10 per address / 15 min (also blocks change-password), 50 login attempts per IP / 15 min; 30 token checks per IP / 15 min. Reset / change password send a "password changed" email. Existing JWTs stay valid after a reset (stateless, 30 days).
+  - Mailer: Resend REST (`RESEND_API_KEY`, `EMAIL_FROM`), else console (logs + `GET /auth/email/dev-outbox?to=`, non-production only). Templates (Uzbek HTML + text) in `login/mailer.ts`.
 
 ## REST endpoints (`/api`)
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | /health | – | `{ ok, ai }` |
-| GET | /auth/providers | – | `{ telegram, google, phone, dev }` booleans |
+| GET | /auth/providers | – | `{ telegram, google, phone, email, dev }` booleans |
 | POST | /auth/dev-login | – | dev only. `{ username, name?, region? }` → session |
 | POST | /auth/telegram | opt | widget payload `{ id, first_name, …, auth_date, hash }` → session |
 | POST | /auth/google | opt | `{ credential }` (GIS ID token) → session |
@@ -153,7 +167,15 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /auth/phone/verify | opt | `{ phone, code }` → session; 400 `invalid_code` (+`attemptsLeft`), `code_expired`; 429 `too_many_attempts` |
 | POST | /auth/username | ✓ | `{ username, name? }` → session with a fresh token; 409 `username_taken` |
 | GET | /auth/username-available?username= | – | `{ available }` |
-| GET | /me | ✓ | user + `needsUsername` + `linked{telegram,google,phone}` + `weeklyXp` + `leagueTier`/`leagueName` + `ratings[]` (with `history` last 30) |
+| POST | /auth/email/register | opt | `{ email, password (8–128), name?, locale? uz\|ru\|en }` → `{ ok, email, expiresIn }` + verification email (same answer if the address is taken). With Bearer: link to that account (409 `already_linked` / `email_in_use`). 400 `invalid_email` / `weak_password` (+min) / `password_too_long`; 429 `too_soon` (+retryAfter) / `too_many_requests`; 502 `email_send_failed` |
+| POST | /auth/email/verify | – | `{ token }` → session + `linked`; 400 `invalid_token` / `token_expired`, 409 `email_in_use`, 429 `too_many_attempts` |
+| POST | /auth/email/resend | – | `{ email, locale? }` → `{ ok }` (new link for a pending sign-up/link, if any); 429 like register |
+| POST | /auth/email/login | – | `{ email, password }` → session; 401 `invalid_credentials`, 403 `email_not_verified` (+email) / `banned`, 429 `too_many_attempts` |
+| POST | /auth/email/forgot | – | `{ email, locale? }` → `{ ok }` always (reset link `/reset-password?token=` only to an existing login); 429 like register |
+| POST | /auth/email/reset | – | `{ token, password }` → session; 400 `invalid_token` / `token_expired` / `weak_password` |
+| POST | /auth/email/password | ✓ | `{ currentPassword, newPassword }` → `{ ok }`; 400 `no_password` / `wrong_password` / `weak_password`, 429 `too_many_attempts` |
+| GET | /auth/email/dev-outbox?to= | – | dev only (console mailer): emails sent, newest first (tests) |
+| GET | /me | ✓ | user + `needsUsername` + `linked{telegram,google,phone,email}` (phone/email masked) + `weeklyXp` + `leagueTier`/`leagueName` + `ratings[]` (with `history` last 30) |
 | GET | /users/:username | – | public user fields (incl. `weeklyXp`, `leagueTier`, `leagueName`) + ratings (no identities / needsUsername) |
 | GET | /users/:username/duels?limit= | – | array of DuelRecord (newest first) |
 | GET | /duels/:id | opt | DuelRecord from the viewer's perspective (Review/Result screens) |

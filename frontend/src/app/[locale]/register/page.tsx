@@ -6,7 +6,7 @@ import { AuthShell } from "@/components/marketing/auth-shell";
 import { AuthForm } from "@/components/marketing/auth-form";
 import { RealLogin } from "@/components/marketing/real-login";
 
-/** Sign-up. Real mode: the backend creates the account on first sign-in, so this is the same provider list as /login. */
+/** Sign-up. Real mode: the same provider list as /login; the email form registers (verification link) instead of logging in. */
 export default function RegisterPage() {
   return (
     <AuthShell
@@ -23,7 +23,7 @@ export default function RegisterPage() {
     >
       {USE_BACKEND ? (
         <div className="space-y-5">
-          <RealLogin />
+          <RealLogin mode="register" />
         </div>
       ) : (
         <AuthForm mode="register" />

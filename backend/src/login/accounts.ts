@@ -27,13 +27,21 @@ export function publicUser(u: DbUser) {
   return rest;
 }
 
-/** The logged-in user's own view: public fields + which login methods are linked. */
-export function selfUser(u: DbUser) {
+/**
+ * The logged-in user's own view: public fields + which login methods are linked.
+ * `loginEmail` = the verified email of the email + password login (`email_logins`, see emailLoginOf()), if any.
+ */
+export function selfUser(u: DbUser, loginEmail: string | null = null) {
   return {
     ...publicUser(u),
     needsUsername: !u.usernameSet,
-    linked: { telegram: !!u.telegramId, google: !!u.googleSub, phone: u.phone ? maskPhone(u.phone) : null },
+    linked: { telegram: !!u.telegramId, google: !!u.googleSub, phone: u.phone ? maskPhone(u.phone) : null, email: loginEmail ? maskEmail(loginEmail) : null },
   };
+}
+
+export function maskEmail(e: string) {
+  const [local, domain] = e.split("@");
+  return `${local.slice(0, Math.min(2, local.length))}•••@${domain}`;
 }
 
 export function maskPhone(p: string) {
@@ -53,7 +61,7 @@ async function usernameFree(username: string) {
 }
 
 /** Temporary unique username until the user picks one; prefers a suggestion (e.g. Telegram @username). */
-async function provisionalUsername(suggestion?: string) {
+export async function provisionalUsername(suggestion?: string) {
   const s = suggestion?.toLowerCase();
   if (s && USERNAME_RE.test(s) && !s.startsWith("bot_") && (await usernameFree(s))) return s;
   for (;;) {

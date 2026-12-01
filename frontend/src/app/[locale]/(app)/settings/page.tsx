@@ -10,7 +10,11 @@ import {
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
 import { Field, Input, Modal, Select, Toggle } from "@/components/kit";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { setPrivacy, useMe, usePrivacy } from "@/lib/api";
+import { meQuery } from "@/lib/api/server";
+import { changePassword, emailRegister, getProviders, USE_BACKEND } from "@/lib/backend";
+import { emailErrText, EMAIL_RE, MIN_PASSWORD } from "@/components/marketing/email-auth";
 import { ME_AGE, readPref, writePref } from "@/lib/api/social";
 import { useDb } from "@/mocks/db/store";
 import { REGIONS } from "@/mocks/db/users";
@@ -348,6 +352,7 @@ function AccountSection() {
 
   return (
     <section>
+      {USE_BACKEND && <LoginMethods />}
       <div className={cn(card, "py-1")}>
         {([
           [Download, "Ma’lumotlarni yuklab olish", exportData, false],
@@ -408,5 +413,180 @@ function AccountSection() {
         <p className="text-[14px] text-fg-muted">30 kundan keyin qaytarib bo‘lmaydi.</p>
       </Modal>
     </section>
+  );
+}
+
+// ---------- Kirish usullari (real mode): email + password ----------
+function LoginMethods() {
+  const qc = useQueryClient();
+  const { data: me } = useQuery(meQuery);
+  const { data: providers } = useQuery({ queryKey: ["auth-providers"], queryFn: getProviders, staleTime: 5 * 60_000 });
+  const [open, setOpen] = useState<null | "add" | "change">(null);
+  const linked = me?.linked;
+  if (!linked || !providers?.email) return null;
+  const rows: [string, string | null][] = [
+    ["Google", linked.google ? "Ulangan" : null],
+    ["Telegram", linked.telegram ? "Ulangan" : null],
+    ["Telefon", linked.phone],
+  ];
+  return (
+    <div className={cn(card, "mb-4 py-1")}>
+      <div className="px-4 pb-1 pt-3 text-[13px] font-bold uppercase tracking-wide text-fg-faint">Kirish usullari</div>
+      {rows
+        .filter(([, v]) => v)
+        .map(([label, v]) => (
+          <Row key={label} title={label} hint={v}>
+            <span className="text-[13px] text-fg-muted">✓</span>
+          </Row>
+        ))}
+      <Row title="Email va parol" hint={linked.email ?? "Ulanmagan — email va parol bilan ham kira olasiz"}>
+        <PressKey tone="plain" size="sm" onClick={() => setOpen(linked.email ? "change" : "add")}>
+          <Lock className="size-4" /> {linked.email ? "Parolni o‘zgartirish" : "Qo‘shish"}
+        </PressKey>
+      </Row>
+      <AddPasswordModal open={open === "add"} onClose={() => setOpen(null)} />
+      <ChangePasswordModal
+        open={open === "change"}
+        onClose={() => {
+          setOpen(null);
+          void qc.invalidateQueries({ queryKey: meQuery.queryKey });
+        }}
+      />
+    </div>
+  );
+}
+
+function AddPasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState<string | null>(null);
+  const close = () => {
+    setError("");
+    setSent(null);
+    setPassword("");
+    onClose();
+  };
+  const submit = async () => {
+    setError("");
+    if (!EMAIL_RE.test(email.trim())) return setError("To‘g‘ri email kiriting.");
+    if (password.length < MIN_PASSWORD) return setError(`Parol kamida ${MIN_PASSWORD} ta belgidan iborat bo‘lsin.`);
+    setBusy(true);
+    try {
+      setSent((await emailRegister({ email: email.trim(), password }, { link: true })).email);
+    } catch (e) {
+      setError(emailErrText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      title="Email va parol qo‘shish"
+      footer={
+        sent ? (
+          <PressKey onClick={close}>Yopish</PressKey>
+        ) : (
+          <>
+            <PressKey tone="ghost" onClick={close}>Bekor qilish</PressKey>
+            <PressKey onClick={() => void submit()} disabled={busy}>
+              {busy ? "Kuting…" : "Davom etish"}
+            </PressKey>
+          </>
+        )
+      }
+    >
+      {sent ? (
+        <p className="text-[14px] text-fg-muted">
+          <strong className="break-all text-fg">{sent}</strong> manziliga tasdiqlash havolasini yubordik. Havolani ochganingizdan so‘ng shu email va
+          parol bilan kira olasiz.
+        </p>
+      ) : (
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <Field label="Email">
+            <Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="aziz@gmail.com" className={bigInput} />
+          </Field>
+          <Field label="Parol" hint={`Kamida ${MIN_PASSWORD} ta belgi.`}>
+            <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} maxLength={128} className={bigInput} />
+          </Field>
+          {error && <p role="alert" className="text-[13px] font-medium text-bad">{error}</p>}
+          <button type="submit" className="hidden" />
+        </form>
+      )}
+    </Modal>
+  );
+}
+
+function ChangePasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const close = () => {
+    setCurrent("");
+    setNext("");
+    setRepeat("");
+    setError("");
+    onClose();
+  };
+  const submit = async () => {
+    setError("");
+    if (next.length < MIN_PASSWORD) return setError(`Yangi parol kamida ${MIN_PASSWORD} ta belgidan iborat bo‘lsin.`);
+    if (next !== repeat) return setError("Yangi parollar mos emas.");
+    setBusy(true);
+    try {
+      await changePassword(current, next);
+      toast.success("Parol o‘zgartirildi");
+      close();
+    } catch (e) {
+      setError(emailErrText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      open={open}
+      onClose={close}
+      title="Parolni o‘zgartirish"
+      footer={
+        <>
+          <PressKey tone="ghost" onClick={close}>Bekor qilish</PressKey>
+          <PressKey onClick={() => void submit()} disabled={busy}>
+            {busy ? "Kuting…" : "Saqlash"}
+          </PressKey>
+        </>
+      }
+    >
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <Field label="Joriy parol">
+          <Input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={bigInput} />
+        </Field>
+        <Field label="Yangi parol" hint={`Kamida ${MIN_PASSWORD} ta belgi.`}>
+          <Input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} maxLength={128} className={bigInput} />
+        </Field>
+        <Field label="Yangi parolni takrorlang">
+          <Input type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} maxLength={128} className={bigInput} />
+        </Field>
+        {error && <p role="alert" className="text-[13px] font-medium text-bad">{error}</p>}
+        <button type="submit" className="hidden" />
+      </form>
+    </Modal>
   );
 }

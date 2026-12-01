@@ -1,10 +1,10 @@
-// Login endpoints (PRD §2.2), mounted at /api/auth. Every method returns the same 30-day JWT as dev-login.
+// Login endpoints (PRD §2.2), mounted at /api/auth. Methods: dev-login, Telegram, Google, phone OTP, email + password. Every method returns the same 30-day JWT as dev-login.
 // Response: { token, user, isNew, needsUsername }. A request that already carries a valid Bearer token
 // links the new identity to that user instead of creating another account.
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
-import { config, devLoginEnabled, googleClientIds } from "../config.js";
+import { config, devLoginEnabled, googleClientIds, isProduction } from "../config.js";
 import { db, schema } from "../db/index.js";
 import { authOptional, authRequired, signToken } from "../auth.js";
 import { AuthError, createUser, loginWithIdentity, selfUser, setUsername, USERNAME_RE, type DbUser } from "../login/accounts.js";
@@ -12,6 +12,18 @@ import { verifyTelegramAuth } from "../login/telegram.js";
 import { verifyGoogleIdToken } from "../login/google.js";
 import { phoneLoginEnabled, requestOtp, verifyOtp } from "../login/otp.js";
 import { activeBan } from "../moderation/bans.js";
+import {
+  changePassword,
+  emailLoginEnabled,
+  emailLoginOf,
+  forgotPassword,
+  login as emailLogin,
+  register as emailRegister,
+  resendVerification,
+  resetPassword,
+  verifyEmail,
+} from "../login/email-auth.js";
+import { ConsoleMailer, mailer } from "../login/mailer.js";
 
 /** Login of a banned account → 403 `banned` (+ until, reason) instead of a session. */
 function notBanned(user: DbUser) {
@@ -30,16 +42,16 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Re
     res.status(500).json({ error: "internal" });
   });
 
-const session = (user: DbUser, isNew: boolean) => ({
+const session = async (user: DbUser, isNew: boolean) => ({
   token: signToken({ id: user.id, username: notBanned(user).username }),
-  user: selfUser(user),
+  user: selfUser(user, await emailLoginOf(user.id)),
   isNew,
   needsUsername: !user.usernameSet,
 });
 
 /** Which login methods the server can verify. The frontend also needs its own public env per method. */
 auth.get("/providers", (_req, res) =>
-  res.json({ telegram: !!config.TELEGRAM_BOT_TOKEN, google: googleClientIds.length > 0, phone: phoneLoginEnabled, dev: devLoginEnabled }),
+  res.json({ telegram: !!config.TELEGRAM_BOT_TOKEN, google: googleClientIds.length > 0, phone: phoneLoginEnabled, email: emailLoginEnabled, dev: devLoginEnabled }),
 );
 
 /** Dev/demo login: creates the user if needed. Disabled in production unless ALLOW_DEV_LOGIN=1. */
@@ -52,7 +64,7 @@ auth.post(
     let user = await db.query.users.findFirst({ where: eq(schema.users.username, username) });
     if (!user) user = await createUser({ username, name: body.name ?? username, region: body.region, usernameSet: true });
     if (user.role === "bot") return res.status(403).json({ error: "reserved" });
-    res.json(session(user, false));
+    res.json(await session(user, false));
   }),
 );
 
@@ -66,7 +78,7 @@ auth.post(
     if (!r.ok) return res.status(401).json({ error: `telegram_${r.reason}` });
     const name = [r.user.firstName, r.user.lastName].filter(Boolean).join(" ");
     const { user, isNew } = await loginWithIdentity("telegramId", r.user.id, { name, usernameHint: r.user.username }, req.user?.id);
-    res.json(session(user, isNew));
+    res.json(await session(user, isNew));
   }),
 );
 
@@ -80,7 +92,7 @@ auth.post(
     if (!g) return res.status(401).json({ error: "google_invalid_token" });
     const hint = g.email?.split("@")[0].replace(/[^a-z0-9_.]/gi, "").slice(0, 20);
     const { user, isNew } = await loginWithIdentity("googleSub", g.sub, { name: g.name ?? hint ?? "Foydalanuvchi", usernameHint: hint, email: g.email }, req.user?.id);
-    res.json(session(user, isNew));
+    res.json(await session(user, isNew));
   }),
 );
 
@@ -101,7 +113,7 @@ auth.post(
     const body = z.object({ phone: z.string().min(9).max(24), code: z.string() }).parse(req.body);
     const phone = await verifyOtp(body.phone, body.code.trim());
     const { user, isNew } = await loginWithIdentity("phone", phone, { name: "Foydalanuvchi" }, req.user?.id);
-    res.json(session(user, isNew));
+    res.json(await session(user, isNew));
   }),
 );
 
@@ -112,7 +124,7 @@ auth.post(
   wrap(async (req, res) => {
     const body = z.object({ username: z.string(), name: z.string().min(1).max(60).optional() }).parse(req.body);
     const user = await setUsername(req.user!.id, body.username, body.name);
-    res.json(session(user, false));
+    res.json(await session(user, false));
   }),
 );
 
@@ -125,3 +137,85 @@ auth.get(
     res.json({ available: !taken });
   }),
 );
+
+// ---------- Email + password (login/email-auth.ts) ----------
+const Locale = z.enum(["uz", "ru", "en"]).optional();
+const emailOn = (_req: Request, res: Response, next: () => void) => (emailLoginEnabled ? next() : res.status(404).json({ error: "email_disabled" }));
+const ipOf = (req: Request) => req.ip ?? "?";
+
+/** Sign-up (or, with a Bearer token, add email + password to the current account). Sends a verification link. */
+auth.post(
+  "/email/register",
+  emailOn,
+  authOptional,
+  wrap(async (req, res) => {
+    const body = z.object({ email: z.string().max(320), password: z.string().max(1000), name: z.string().max(60).optional(), locale: Locale }).parse(req.body);
+    res.json(await emailRegister(body, ipOf(req), req.user?.id));
+  }),
+);
+
+/** Opens the emailed link. Sign-up → session for the new account (then username onboarding). Link → session for that account. */
+auth.post(
+  "/email/verify",
+  emailOn,
+  wrap(async (req, res) => {
+    const { token } = z.object({ token: z.string().max(200) }).parse(req.body);
+    const r = await verifyEmail(token, ipOf(req));
+    res.json({ ...(await session(r.user, r.isNew)), linked: r.linked });
+  }),
+);
+
+auth.post(
+  "/email/resend",
+  emailOn,
+  wrap(async (req, res) => {
+    const body = z.object({ email: z.string().max(320), locale: Locale }).parse(req.body);
+    res.json(await resendVerification(body.email, ipOf(req), body.locale));
+  }),
+);
+
+auth.post(
+  "/email/login",
+  emailOn,
+  wrap(async (req, res) => {
+    const body = z.object({ email: z.string().max(320), password: z.string().max(1000) }).parse(req.body);
+    res.json(await session(await emailLogin(body.email, body.password, ipOf(req)), false));
+  }),
+);
+
+/** Always `{ ok: true }` (does not reveal whether the address has an account). */
+auth.post(
+  "/email/forgot",
+  emailOn,
+  wrap(async (req, res) => {
+    const body = z.object({ email: z.string().max(320), locale: Locale }).parse(req.body);
+    res.json(await forgotPassword(body.email, ipOf(req), body.locale));
+  }),
+);
+
+/** Sets a new password from the emailed reset link and logs in. */
+auth.post(
+  "/email/reset",
+  emailOn,
+  wrap(async (req, res) => {
+    const body = z.object({ token: z.string().max(200), password: z.string().max(1000) }).parse(req.body);
+    res.json(await session(await resetPassword(body.token, body.password, ipOf(req)), false));
+  }),
+);
+
+/** Logged in: change the password of the linked email login (needs the current one). */
+auth.post(
+  "/email/password",
+  authRequired,
+  wrap(async (req, res) => {
+    const body = z.object({ currentPassword: z.string().max(1000), newPassword: z.string().max(1000) }).parse(req.body);
+    res.json(await changePassword(req.user!.id, body.currentPassword, body.newPassword));
+  }),
+);
+
+/** Dev/tests only (console sender, not production): emails "sent" to an address, newest first. */
+auth.get("/email/dev-outbox", (req, res) => {
+  if (isProduction || !(mailer instanceof ConsoleMailer)) return res.status(404).json({ error: "not_found" });
+  const to = String(req.query.to ?? "").trim().toLowerCase();
+  res.json(mailer.outbox.filter((m) => !to || m.to === to));
+});
