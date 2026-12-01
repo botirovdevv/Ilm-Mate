@@ -250,8 +250,18 @@ export interface MessagesReadPayload {
 /**
  * daily_turn: a daily duel was created against me / my seek got an opponent / the opponent finished their set /
  * the opponent sent a reminder (→ `/daily-duels`). league: week-end promotion / demotion / stay (→ `/league`).
+ * community: join request (to admins) / request accepted / @mention / comment on my post / group-vs-group challenge
+ * (→ `/c/:slug`).
  */
-export type NotificationKind = "friend_request" | "friend_accepted" | "duel_invite" | "rematch_missed" | "duel_result" | "daily_turn" | "league";
+export type NotificationKind =
+  | "friend_request"
+  | "friend_accepted"
+  | "duel_invite"
+  | "rematch_missed"
+  | "duel_result"
+  | "daily_turn"
+  | "league"
+  | "community";
 
 export interface AppNotification {
   id: string;
@@ -433,6 +443,123 @@ export interface NotebookAnswer {
 export interface NotebookQuizPayload {
   count: number;
   level?: DifficultyLabel;
+}
+
+// ---------- Communities (PRD §5.6) — REST /api/communities ----------
+// Open communities: anyone joins at once and anyone can read the feed. Closed: join requests that an admin
+// accepts; the feed is members-only. Roles: owner (one, can't leave) > admin > member. Admins accept / decline
+// requests, remove posts and comments, kick and ban members; the owner also promotes / demotes admins.
+
+export type CommunityVisibility = "open" | "closed";
+export type CommunityRole = "owner" | "admin" | "member";
+/** The viewer's relation to a community. */
+export type CommunityMyStatus = "none" | "pending" | "member" | "banned";
+
+export interface CommunityUser {
+  id: string;
+  username: string;
+  name: string;
+  avatarColor: string;
+}
+
+export interface CommunityInfo {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  subjectId: string;
+  region: string | null;
+  visibility: CommunityVisibility;
+  memberCount: number;
+  /** Average blitz rating of the members in the community's subject (0 with no members). */
+  rating: number;
+  owner: CommunityUser;
+  myStatus: CommunityMyStatus;
+  myRole: CommunityRole | null;
+  /** Pending join requests (admins only; 0 for everyone else). */
+  pendingCount: number;
+  /** Epoch ms. */
+  createdAt: number;
+}
+
+/** POST /communities */
+export interface CommunityCreatePayload {
+  name: string;
+  description?: string;
+  subjectId: string;
+  region?: string;
+  visibility?: CommunityVisibility;
+}
+
+export interface CommunityMember {
+  user: CommunityUser;
+  role: CommunityRole;
+  status: "member" | "pending" | "banned";
+  /** Epoch ms: joined / requested / banned. */
+  since: number;
+}
+
+/** GET /communities/:slug/leaderboard?sort=rating|weekly */
+export interface CommunityLeaderRow {
+  rank: number;
+  user: CommunityUser;
+  role: CommunityRole;
+  /** Blitz rating in the community's subject. */
+  rating: number;
+  games: number;
+  /** XP earned in the current league week. */
+  weeklyXp: number;
+  isMe: boolean;
+}
+
+export type CommunityPostKind = "post" | "announcement" | "duel";
+export type CommunityReactionCode = "like" | "fire" | "clap" | "idea";
+
+export interface CommunityPost {
+  id: string;
+  communityId: string;
+  author: CommunityUser;
+  kind: CommunityPostKind;
+  text: string;
+  /** kind `duel`: open `/d/:code` to accept (any member). */
+  challenge?: ChatChallenge;
+  reactions: Record<CommunityReactionCode, number>;
+  myReactions: CommunityReactionCode[];
+  commentCount: number;
+  /** The viewer may remove it (author or admin). */
+  canDelete: boolean;
+  /** Epoch ms. */
+  at: number;
+}
+
+export interface CommunityPostsPage {
+  items: CommunityPost[];
+  hasMore: boolean;
+}
+
+export interface CommunityComment {
+  id: string;
+  postId: string;
+  author: CommunityUser;
+  text: string;
+  canDelete: boolean;
+  /** Epoch ms. */
+  at: number;
+}
+
+export type CommunityBattleStatus = "pending" | "accepted" | "declined" | "cancelled";
+
+/** Group-vs-group (5×5) challenge, seen from the community in the request path. */
+export interface CommunityBattle {
+  id: string;
+  from: { slug: string; name: string };
+  to: { slug: string; name: string };
+  subjectId: string;
+  status: CommunityBattleStatus;
+  /** true when the other community sent it to this one. */
+  incoming: boolean;
+  /** Epoch ms. */
+  createdAt: number;
 }
 
 export interface ServerToClientEvents {

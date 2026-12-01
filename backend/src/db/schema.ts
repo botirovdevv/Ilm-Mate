@@ -426,3 +426,97 @@ export const notebookQuizzes = pgTable(
   },
   (t) => [index("notebook_quizzes_nb_idx").on(t.notebookId, t.createdAt)],
 );
+
+// ---------- Communities (PRD §5.6): groups with roles, join requests, a feed, moderation, group-vs-group challenges ----------
+
+export const communities = pgTable(
+  "communities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    subjectId: text("subject_id").notNull(),
+    region: text("region"),
+    /** open = anyone joins at once; closed = join requests an admin accepts (feed hidden from non-members). */
+    visibility: text("visibility", { enum: ["open", "closed"] }).notNull().default("open"),
+    ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("communities_subject_idx").on(t.subjectId)],
+);
+
+/**
+ * One row per (community, user): a member (role owner/admin/member), a pending join request, or a ban.
+ * Leaving / kicking / declining deletes the row; a ban keeps it with status `banned` so the user can't re-join.
+ */
+export const communityMembers = pgTable(
+  "community_members",
+  {
+    communityId: uuid("community_id").notNull().references(() => communities.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ["owner", "admin", "member"] }).notNull().default("member"),
+    status: text("status", { enum: ["member", "pending", "banned"] }).notNull().default("member"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.communityId, t.userId] }), index("community_members_user_idx").on(t.userId, t.status)],
+);
+
+/** Feed post. Kind `duel` carries a `/d/:code` challenge. Removed posts keep the row (`removedAt`) and leave the feed. */
+export const communityPosts = pgTable(
+  "community_posts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    communityId: uuid("community_id").notNull().references(() => communities.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ["post", "announcement", "duel"] }).notNull().default("post"),
+    text: text("text").notNull(),
+    challenge: jsonb("challenge").$type<ChatChallenge>(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedBy: uuid("removed_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("community_posts_feed_idx").on(t.communityId, t.createdAt)],
+);
+
+export const communityComments = pgTable(
+  "community_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    postId: uuid("post_id").notNull().references(() => communityPosts.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("community_comments_post_idx").on(t.postId, t.createdAt)],
+);
+
+/** A user's reactions on a post (one row per code; toggled). */
+export const communityReactions = pgTable(
+  "community_reactions",
+  {
+    postId: uuid("post_id").notNull().references(() => communityPosts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    code: text("code", { enum: ["like", "fire", "clap", "idea"] }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.postId, t.userId, t.code] })],
+);
+
+/** Group-vs-group (5×5) challenge between two communities: sent by an admin of `fromId`, answered by an admin of `toId`. */
+export const communityBattles = pgTable(
+  "community_battles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    fromId: uuid("from_id").notNull().references(() => communities.id, { onDelete: "cascade" }),
+    toId: uuid("to_id").notNull().references(() => communities.id, { onDelete: "cascade" }),
+    subjectId: text("subject_id").notNull(),
+    status: text("status", { enum: ["pending", "accepted", "declined", "cancelled"] }).notNull().default("pending"),
+    createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "cascade" }),
+    decidedBy: uuid("decided_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [index("community_battles_from_idx").on(t.fromId, t.createdAt), index("community_battles_to_idx").on(t.toId, t.createdAt)],
+);

@@ -10,8 +10,8 @@ import { RatingDelta, RatingSparkline, ResultChip } from "@/components/game/rati
 import { EmptyState, StatCell, StatGrid, Tabs, subjectName } from "@/components/kit";
 import { ReportDialog } from "@/components/kit/report-dialog";
 import {
-  BADGES, COMMUNITIES, blockUser, removeFriend, report, sendFriendRequest, timeAgo,
-  useDuelHistory, useFriends, useJoinedCommunities, useLeague, useUser,
+  BADGES, blockUser, removeFriend, report, sendFriendRequest, timeAgo,
+  useDuelHistory, useFriends, useLeague, useUser, useUserCommunities,
 } from "@/lib/api";
 import { SUBJECT_TREE } from "@/mocks/db/content";
 import { rng } from "@/mocks/db/rng";
@@ -25,8 +25,8 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const user = useUser(decodeURIComponent(username));
   const friends = useFriends();
   const history = useDuelHistory();
-  const joined = useJoinedCommunities();
   const league = useLeague();
+  const clubs = useUserCommunities(user?.username ?? "");
   const [tab, setTab] = useState<Tab>("overview");
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -186,12 +186,12 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
 
       {tab === "clubs" && (
         <ul className="rounded-lg bg-elev">
-          {COMMUNITIES.filter((c) => (isMe ? joined.includes(c.slug) : c.memberIds.includes(user.id))).map((c) => (
+          {clubs.map((c) => (
             <li key={c.slug}>
               <Link href={`/c/${c.slug}`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
                 <span className="grid size-9 place-items-center rounded-md bg-key text-[14px] font-bold text-fg">{c.name[0]}</span>
                 <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{c.name}</span>
-                <span className="tabular text-[13px] text-fg-muted">{c.memberIds.length}</span>
+                <span className="tabular text-[13px] text-fg-muted">{c.memberCount}</span>
               </Link>
             </li>
           ))}
