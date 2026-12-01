@@ -1,7 +1,11 @@
 # PostgreSQL for the production server (127.0.0.1:5434 only). Password comes from deploy/.env (not committed).
 services:
   db:
-    image: postgres:16-alpine
+    # postgres:16-alpine + pgvector (deploy/db.Dockerfile)
+    build:
+      context: .
+      dockerfile: db.Dockerfile
+    image: ilm-mate-postgres:16-alpine-pgvector
     container_name: ilm-mate-db
     restart: unless-stopped
     environment:
