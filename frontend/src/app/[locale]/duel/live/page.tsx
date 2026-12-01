@@ -4,15 +4,16 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, Flag, ShieldCheck, X } from "lucide-react";
-import { useRouter } from "@/i18n/navigation";
+import { Check, Copy, Flag, ShieldCheck, X } from "lucide-react";
+import { toast } from "sonner";
+import { Link, useRouter } from "@/i18n/navigation";
 import { createDuelTransport, type DuelTransport } from "@/lib/realtime";
 import { ensureLogin, USE_BACKEND } from "@/lib/backend";
 import { useDuel, type Pip } from "@/lib/stores/duel-store";
 import { useSession } from "@/lib/stores/session-store";
 import { MODE_CONFIG, type DuelMode, type PlayerSummary } from "@/lib/types/domain";
-import type { ReactionCode } from "@/lib/types/events";
-import { PressKey } from "@/components/game/press-key";
+import type { ChallengeErrorReason, ReactionCode } from "@/lib/types/events";
+import { PressKey, pressKey } from "@/components/game/press-key";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { TimeBar } from "@/components/game/time-bar";
 import { ProgressPills } from "@/components/game/progress-pills";
@@ -44,6 +45,10 @@ function LiveDuel() {
   const subjectId = params.get("subject") ?? "math";
   const mode = (params.get("mode") as DuelMode) ?? "blitz";
   const rated = params.get("rated") !== "0";
+  // Friend link (/d/:code): the challenger waits (`host=1`), the friend accepts. Real backend only.
+  const challenge = USE_BACKEND ? params.get("challenge") : null;
+  const isHost = params.get("host") === "1";
+  const [challengeError, setChallengeError] = useState<ChallengeErrorReason | null>(null);
 
   const me = useSession((s) => s.user);
   const duel = useDuel();
@@ -76,8 +81,10 @@ function LiveDuel() {
           useSession.getState().applyDuelResult(p.rating.after, p.xp);
           setTimeout(() => router.replace(`/duel/${p.duelId}/result`), 900);
         }),
+        t.on("challenge.error", (p) => setChallengeError(p.reason)),
       ];
-      t.emit("queue.join", { subjectId, mode, rated: vsBot ? false : rated, language: "uz", vsBot });
+      if (challenge) t.emit(isHost ? "challenge.wait" : "challenge.accept", { code: challenge });
+      else t.emit("queue.join", { subjectId, mode, rated: vsBot ? false : rated, language: "uz", vsBot });
       cleanup = () => {
         offs.forEach((off) => off());
         t.disconnect();
@@ -109,7 +116,18 @@ function LiveDuel() {
       onCopy={(e) => duel.phase === "question" && e.preventDefault()}
       onContextMenu={(e) => duel.phase === "question" && e.preventDefault()}
     >
-      {duel.phase === "queue" && (
+      {challengeError && <ChallengeErrorView reason={challengeError} code={challenge ?? ""} />}
+      {!challengeError && duel.phase === "queue" && challenge && (
+        <ChallengeWaitView
+          code={challenge}
+          isHost={isHost}
+          onCancel={() => {
+            transport.current?.emit("queue.leave");
+            router.replace("/play");
+          }}
+        />
+      )}
+      {!challengeError && duel.phase === "queue" && !challenge && (
         <QueueView
           me={me}
           onCancel={() => {
@@ -128,6 +146,78 @@ function LiveDuel() {
       {(duel.phase === "question" || duel.phase === "reveal" || duel.phase === "ended") &&
         duel.match && <DuelView transport={transport} mode={mode} />}
     </main>
+  );
+}
+
+const CHALLENGE_ERRORS: Record<ChallengeErrorReason, string> = {
+  not_found: "Bunday chaqiruv topilmadi.",
+  expired: "Chaqiruvning muddati tugagan. Do‘stingizdan yangi havola so‘rang.",
+  used: "Bu havola allaqachon ishlatilgan.",
+  cancelled: "Bu chaqiruv bekor qilingan.",
+  own: "Bu sizning chaqiruvingiz — do‘stingiz uni ochishi kerak.",
+  not_owner: "Faqat chaqiruv egasi kuta oladi.",
+  host_offline: "Do‘stingiz hozir kutmayapti. U duel sahifasini ochib turganda qayta urinib ko‘ring.",
+  busy: "O‘yinchilardan biri hozir boshqa duelda.",
+};
+
+function ChallengeErrorView({ reason, code }: { reason: ChallengeErrorReason; code: string }) {
+  return (
+    <section className="flex flex-1 flex-col items-center justify-center gap-5 px-6 text-center">
+      <p className="text-[16px] text-fg-muted">{CHALLENGE_ERRORS[reason]}</p>
+      <div className="flex gap-2">
+        {reason === "host_offline" && code && (
+          <Link href={`/d/${code}`} className={pressKey({ tone: "plain", size: "lg" })}>
+            Qayta urinish
+          </Link>
+        )}
+        <Link href="/play" className={pressKey({ tone: "primary", size: "lg" })}>
+          Yangi duel
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+function ChallengeWaitView({ code, isHost, onCancel }: { code: string; isHost: boolean; onCancel: () => void }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setElapsed((e) => e + 1), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const link = typeof window !== "undefined" ? `${window.location.origin}/d/${code}` : `/d/${code}`;
+  return (
+    <section className="flex flex-1 flex-col justify-center gap-8 px-6">
+      <div className="space-y-2">
+        <p className="tabular text-sm font-medium text-fg-muted">
+          {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
+        </p>
+        <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] text-fg">
+          {isHost ? "Do‘stingiz kutilmoqda" : "Ulanmoqda…"}
+        </h1>
+        {isHost && (
+          <p className="text-sm text-fg-muted">
+            Havolani yuboring. Do‘stingiz “Qabul qilish”ni bosishi bilan duel boshlanadi. Kod:{" "}
+            <span className="tabular font-semibold text-fg">{code}</span>
+          </p>
+        )}
+      </div>
+      {isHost && (
+        <PressKey
+          tone="plain"
+          size="lg"
+          block
+          onClick={() => {
+            void navigator.clipboard?.writeText(link);
+            toast.success("Havola nusxalandi");
+          }}
+        >
+          <Copy /> Havolani nusxalash
+        </PressKey>
+      )}
+      <PressKey tone="plain" size="lg" onClick={onCancel} className="self-start">
+        Bekor qilish
+      </PressKey>
+    </section>
   );
 }
 

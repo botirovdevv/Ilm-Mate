@@ -199,3 +199,21 @@ export const phoneOtps = pgTable(
   },
   (t) => [index("phone_otps_phone_idx").on(t.phone, t.createdAt)],
 );
+
+/** Friend challenge via link `/d/:code` (PRD §4.1.3). Single use; expires after CHALLENGE_TTL_MS. */
+export const challenges = pgTable(
+  "challenges",
+  {
+    code: text("code").primaryKey(),
+    creatorId: uuid("creator_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    subjectId: text("subject_id").notNull(),
+    mode: text("mode").notNull(),
+    rated: boolean("rated").notNull().default(false),
+    status: text("status", { enum: ["open", "accepted", "cancelled"] }).notNull().default("open"),
+    acceptedBy: uuid("accepted_by").references(() => users.id, { onDelete: "set null" }),
+    duelId: uuid("duel_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("challenges_creator_idx").on(t.creatorId, t.createdAt)],
+);

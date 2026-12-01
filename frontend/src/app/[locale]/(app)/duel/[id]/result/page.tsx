@@ -7,6 +7,7 @@ import { RotateCcw, Share2, ShieldAlert, Swords, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Link } from "@/i18n/navigation";
 import { fetchDuelRecord, type DuelRecord } from "@/lib/realtime/duel-records";
+import { useRematch, type RematchState } from "@/lib/realtime/rematch";
 import { pressKey } from "@/components/game/press-key";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { friendStatus, sendFriendRequest } from "@/lib/api";
@@ -18,6 +19,16 @@ export default function DuelResultPage({ params }: { params: Promise<{ id: strin
   const t = useTranslations("result");
   const [record, setRecord] = useState<DuelRecord | null | undefined>(undefined);
   const [friendSent, setFriendSent] = useState(false);
+  const rematch = useRematch(record?.duelId);
+
+  useEffect(() => {
+    const msg: Partial<Record<RematchState, string>> = {
+      declined: "Raqib revanshni rad etdi",
+      expired: "Revansh muddati tugadi",
+      unavailable: "Revansh hozir mumkin emas",
+    };
+    if (msg[rematch.state]) toast(msg[rematch.state]);
+  }, [rematch.state]);
 
   useEffect(() => {
     let alive = true;
@@ -98,15 +109,46 @@ export default function DuelResultPage({ params }: { params: Promise<{ id: strin
           </p>
         </div>
 
+        {rematch.state === "offered" && rematch.offerFrom && (
+          <div className="flex items-center gap-3 rounded-md bg-brand-tint px-3 py-2.5">
+            <PlayerAvatar name={rematch.offerFrom.name} color={rematch.offerFrom.avatarColor} size={32} className="rounded-md" />
+            <p className="min-w-0 flex-1 text-[14px] font-semibold text-fg">{rematch.offerFrom.name.split(" ")[0]} revansh taklif qildi</p>
+            <button type="button" onClick={rematch.decline} className="min-h-11 px-2 text-[13px] font-semibold text-fg-muted hover:text-fg">
+              Rad etish
+            </button>
+          </div>
+        )}
+
         {/* Keys */}
         <div className="space-y-2">
           <Link href={`/duel/${record.duelId}/review`} className={cn(pressKey({ tone: "primary", size: "xl", block: true }), "h-14 text-[19px]")}>
             {t("review")}
           </Link>
           <div className="grid grid-cols-2 gap-2">
-            <Link href={`/duel/live?subject=${record.subjectId}&mode=${record.mode}&rated=${record.rated ? 1 : 0}`} className={cn(pressKey({ tone: "plain", size: "lg", block: true }), "h-12 text-[16px] font-bold")}>
-              <RotateCcw /> {t("rematch")}
-            </Link>
+            {rematch.enabled ? (
+              <button
+                type="button"
+                disabled={rematch.state !== "idle" && rematch.state !== "offered"}
+                onClick={rematch.state === "offered" ? rematch.accept : rematch.request}
+                className={cn(pressKey({ tone: rematch.state === "offered" ? "primary" : "plain", size: "lg", block: true }), "h-12 text-[16px] font-bold")}
+              >
+                <RotateCcw />{" "}
+                {rematch.state === "requested"
+                  ? "Kutilmoqda…"
+                  : rematch.state === "offered"
+                    ? "Qabul qilish"
+                    : rematch.state === "idle"
+                      ? t("rematch")
+                      : rematch.state === "declined"
+                        ? "Rad etildi"
+                        : "Mumkin emas"}
+              </button>
+            ) : (
+              // Mock mode: the opponent is always a bot, which accepts at once → straight into a new duel.
+              <Link href={`/duel/live?subject=${record.subjectId}&mode=${record.mode}&rated=${record.rated ? 1 : 0}&bot=1`} className={cn(pressKey({ tone: "plain", size: "lg", block: true }), "h-12 text-[16px] font-bold")}>
+                <RotateCcw /> {t("rematch")}
+              </Link>
+            )}
             <Link href="/play" className={cn(pressKey({ tone: "plain", size: "lg", block: true }), "h-12 text-[16px] font-bold")}>
               <Swords /> {t("newDuel")}
             </Link>

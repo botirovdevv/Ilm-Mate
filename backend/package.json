@@ -11,7 +11,8 @@
     "db:push": "drizzle-kit push",
     "db:seed": "tsx src/db/seed.ts",
     "smoke": "tsx scripts/smoke-duel.ts",
-    "test:auth": "tsx scripts/test-auth.ts"
+    "test:auth": "tsx scripts/test-auth.ts",
+    "smoke:social": "tsx scripts/smoke-social.ts"
   },
   "dependencies": {
     "cors": "^2.8.6",

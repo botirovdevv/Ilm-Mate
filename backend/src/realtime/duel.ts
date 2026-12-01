@@ -14,7 +14,7 @@ import type {
   ReactionCode,
   ServerToClientEvents,
 } from "../contract/events.js";
-import { getRating, toPublic, type DbQuestion } from "./data.js";
+import { getRating, pickQuestions, playerSummary, toPublic, type DbQuestion } from "./data.js";
 import { rateDuel } from "../rating/glicko.js";
 import { assessPlayer } from "./anticheat.js";
 
@@ -42,6 +42,31 @@ const expected = (a: number, b: number) => 1 / (1 + 10 ** ((b - a) / 400));
 /** Active duels by user id — one live duel per user (PRD §4.12). */
 export const activeDuels = new Map<string, Duel>();
 
+export type DuelSource = "quick" | "friend" | "link" | "bot";
+
+/** Recently finished duels, kept for REMATCH_WINDOW_MS so players can ask for a rematch. */
+export interface FinishedDuel {
+  id: string;
+  mode: DuelMode;
+  subjectId: string;
+  rated: boolean;
+  source: DuelSource;
+  players: [PlayerSummary, PlayerSummary];
+  expiresAt: number;
+  /** Users who asked for a rematch and are waiting for the other side. */
+  requested: Set<string>;
+  starting: boolean;
+  rematchDuelId: string | null;
+}
+export const REMATCH_WINDOW_MS = 120_000;
+export const finishedDuels = new Map<string, FinishedDuel>();
+
+/** Users whose next duel is being created (DB inserts in flight) — guards against double starts. */
+export const startingUsers = new Set<string>();
+
+/** True when the user has a live duel or one is being created for them. */
+export const isBusy = (userId: string) => activeDuels.has(userId) || startingUsers.has(userId);
+
 export class Duel {
   readonly id = randomUUID();
   readonly cfg: { questions: number; secondsPerQuestion: number };
@@ -62,7 +87,7 @@ export class Duel {
     readonly mode: DuelMode,
     readonly subjectId: string,
     readonly rated: boolean,
-    readonly source: "quick" | "friend" | "link" | "bot",
+    readonly source: DuelSource,
     a: PlayerSummary,
     b: PlayerSummary,
     private questions: DbQuestion[],
@@ -78,6 +103,23 @@ export class Duel {
       answers: [],
     });
     this.players = [mk(a), mk(b)];
+  }
+
+  /** Loads both players, picks questions and starts a duel. Bots never make a duel rated (PRD §4.1.6). */
+  static async launch(io: IO, o: { mode: DuelMode; subjectId: string; rated: boolean; source: DuelSource; a: string; b: string }) {
+    const mode = (o.mode === "daily" ? "rapid" : o.mode) as DuelMode;
+    const ids = [o.a, o.b];
+    ids.forEach((id) => startingUsers.add(id));
+    try {
+      const [pa, pb] = await Promise.all([playerSummary(o.a, o.subjectId, mode), playerSummary(o.b, o.subjectId, mode)]);
+      const humans = [pa, pb].filter((p) => !p.isBot).map((p) => p.id);
+      const qs = await pickQuestions(o.subjectId, (pa.rating + pb.rating) / 2, MODE_CONFIG[mode].questions, humans);
+      const duel = new Duel(io, mode, o.subjectId, o.rated && !pa.isBot && !pb.isBot, o.source, pa, pb, qs);
+      await duel.start();
+      return duel;
+    } finally {
+      ids.forEach((id) => startingUsers.delete(id));
+    }
   }
 
   seatOf(userId: string): Seat | null {
@@ -362,6 +404,19 @@ export class Duel {
         integrity: { me: integrity[seat], opponent: integrity[1 - seat] },
       };
     };
+    finishedDuels.set(this.id, {
+      id: this.id,
+      mode: this.mode,
+      subjectId: this.subjectId,
+      rated: this.rated,
+      source: this.source,
+      players: [A.summary, B.summary],
+      expiresAt: Date.now() + REMATCH_WINDOW_MS,
+      requested: new Set(),
+      starting: false,
+      rematchDuelId: null,
+    });
+    setTimeout(() => finishedDuels.delete(this.id), REMATCH_WINDOW_MS + 5000).unref();
     for (const seat of [0, 1] as Seat[]) this.emitTo(seat, "duel.end", payload(seat));
   }
 }
