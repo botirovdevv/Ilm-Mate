@@ -2,13 +2,46 @@
 
 /**
  * Real backend access (used when NEXT_PUBLIC_USE_MOCK=0). See backend/CLAUDE.md for endpoints.
- * Auth is the demo `dev-login` for now; swap for Telegram/phone/Google later — callers only need a token.
+ * Login: Telegram / Google / phone OTP via the /login page (see `loginWith`), or the demo `dev-login`
+ * in development. Every method returns the same JWT, cached in localStorage.
  */
 import { useSession } from "@/lib/stores/session-store";
 
 export const USE_BACKEND = process.env.NEXT_PUBLIC_USE_MOCK === "0" && !!process.env.NEXT_PUBLIC_API_URL;
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+/** Silent dev-login for the session user when no token is cached. Never in production builds (unless forced). */
+export const DEV_LOGIN = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_ALLOW_DEV_LOGIN === "1";
 const TOKEN_KEY = "ilm-mate:token";
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  name: string;
+  avatarColor: string;
+  region?: string | null;
+  needsUsername?: boolean;
+}
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+  isNew: boolean;
+  needsUsername: boolean;
+}
+export interface Providers {
+  telegram: boolean;
+  google: boolean;
+  phone: boolean;
+  dev: boolean;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public body: { error?: string; retryAfter?: number; attemptsLeft?: number } & Record<string, unknown>,
+  ) {
+    super(body.error ?? `http_${status}`);
+  }
+}
 
 export function getToken(): string | null {
   try {
@@ -18,44 +51,94 @@ export function getToken(): string | null {
   }
 }
 
-/** Logs in the current session user via dev-login (creating the account if needed) and caches the JWT. */
+/** Stores the JWT and copies the account into the session store. */
+export function setSession(s: Pick<AuthSession, "token" | "user">) {
+  try {
+    localStorage.setItem(TOKEN_KEY, s.token);
+  } catch {}
+  const { id, username, name, avatarColor, region } = s.user;
+  useSession.setState((st) => ({ user: { ...st.user, id, username, name, avatarColor, region: region ?? st.user.region } }));
+}
+
+export function logout() {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {}
+}
+
+async function request<T>(method: string, path: string, body?: unknown, token?: string | null): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method,
+    headers: { ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) throw new ApiError(res.status, json);
+  return json as T;
+}
+
+export const getProviders = () => request<Providers>("GET", "/auth/providers");
+
+/**
+ * Calls a login endpoint and stores the session. If already logged in, the backend links the new
+ * identity to the current account instead of creating another one.
+ */
+export async function loginWith(
+  method: "telegram" | "google" | "phone/verify" | "dev-login",
+  body: unknown,
+): Promise<AuthSession> {
+  const s = await request<AuthSession>("POST", `/auth/${method}`, body, method === "dev-login" ? null : getToken());
+  setSession(s);
+  return s;
+}
+
+export const requestPhoneCode = (phone: string) =>
+  request<{ ok: true; phone: string; expiresIn: number; devCode?: string }>("POST", "/auth/phone/request", { phone });
+
+export async function chooseUsername(username: string, name?: string): Promise<AuthSession> {
+  const s = await request<AuthSession>("POST", "/auth/username", { username, name }, getToken());
+  setSession(s);
+  return s;
+}
+
+function goToLogin() {
+  if (typeof window === "undefined") return;
+  const locale = window.location.pathname.split("/")[1] || "uz";
+  if (!window.location.pathname.endsWith("/login")) window.location.assign(`/${locale}/login`);
+}
+
+/** Returns the cached JWT; in development logs in the session user via dev-login; otherwise sends to /login. */
 export async function ensureLogin(): Promise<string> {
   const cached = getToken();
   if (cached) return cached;
+  if (!DEV_LOGIN) {
+    goToLogin();
+    throw new Error("login_required");
+  }
   const { username, name } = useSession.getState().user;
-  const res = await fetch(`${API_URL}/auth/dev-login`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, name }),
-  });
-  if (!res.ok) throw new Error(`login failed: ${res.status}`);
-  const { token, user } = (await res.json()) as { token: string; user: { id: string } };
-  try {
-    localStorage.setItem(TOKEN_KEY, token);
-  } catch {}
-  useSession.setState((s) => ({ user: { ...s.user, id: user.id } }));
-  return token;
+  return (await loginWith("dev-login", { username, name })).token;
+}
+
+function onUnauthorized(status: number) {
+  if (status === 401) logout();
 }
 
 export async function apiGet<T>(path: string): Promise<T> {
   const token = await ensureLogin();
-  const res = await fetch(`${API_URL}${path}`, { headers: { authorization: `Bearer ${token}` } });
-  if (res.status === 401) {
-    try {
-      localStorage.removeItem(TOKEN_KEY);
-    } catch {}
+  try {
+    return await request<T>("GET", path, undefined, token);
+  } catch (e) {
+    if (e instanceof ApiError) onUnauthorized(e.status);
+    throw e;
   }
-  if (!res.ok) throw new Error(`${path}: ${res.status}`);
-  return (await res.json()) as T;
 }
 
 export async function apiPost<T>(path: string, body: unknown): Promise<T> {
   const token = await ensureLogin();
-  const res = await fetch(`${API_URL}${path}`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${path}: ${res.status}`);
-  return (await res.json()) as T;
+  try {
+    return await request<T>("POST", path, body, token);
+  } catch (e) {
+    if (e instanceof ApiError) onUnauthorized(e.status);
+    throw e;
+  }
 }

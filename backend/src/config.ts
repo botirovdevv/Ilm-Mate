@@ -9,7 +9,24 @@ const Env = z.object({
   OPENAI_API_KEY: z.string().optional().default(""),
   OPENAI_MODEL: z.string().default("gpt-4o-mini"),
   NODE_ENV: z.string().default("development"),
+  // ---- Login (PRD §2.2). A method is disabled when its env is empty. ----
+  /** Telegram Login Widget: token of the bot linked to the site domain (BotFather /setdomain). */
+  TELEGRAM_BOT_TOKEN: z.string().optional().default(""),
+  /** Max age of a Telegram widget login (auth_date), seconds. */
+  TELEGRAM_AUTH_MAX_AGE: z.coerce.number().default(86400),
+  /** Google Identity Services OAuth client id(s), comma-separated. */
+  GOOGLE_CLIENT_ID: z.string().optional().default(""),
+  /** SMS sender for phone OTP: "console" (logs the code; dev only) or "eskiz" (eskiz.uz). */
+  SMS_PROVIDER: z.enum(["console", "eskiz"]).default("console"),
+  ESKIZ_EMAIL: z.string().optional().default(""),
+  ESKIZ_PASSWORD: z.string().optional().default(""),
+  ESKIZ_FROM: z.string().default("4546"),
+  /** Dev login is on outside production; set to 1 to force it on (e.g. a demo deployment). */
+  ALLOW_DEV_LOGIN: z.string().optional().default(""),
 });
 
 export const config = Env.parse(process.env);
 export const corsOrigins = config.CORS_ORIGIN.split(",").map((s) => s.trim()).filter(Boolean);
+export const isProduction = config.NODE_ENV === "production";
+export const devLoginEnabled = !isProduction || config.ALLOW_DEV_LOGIN === "1";
+export const googleClientIds = config.GOOGLE_CLIENT_ID.split(",").map((s) => s.trim()).filter(Boolean);

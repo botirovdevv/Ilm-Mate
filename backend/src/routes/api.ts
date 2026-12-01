@@ -3,14 +3,15 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
-import { authOptional, authRequired, signToken } from "../auth.js";
+import { authOptional, authRequired } from "../auth.js";
+import { auth } from "./auth.js";
+import { publicUser, selfUser } from "../login/accounts.js";
 import { aiEnabled, explainAnswer, generateQuiz } from "../ai/openai.js";
 import { toFull } from "../realtime/data.js";
 import { PROVISIONAL_RD } from "../rating/glicko.js";
 
 export const api = Router();
 const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
-const COLORS = ["#e3a540", "#9b6bf2", "#6aa6ff", "#f0645b", "#79c04a", "#2bb3a3", "#e0337f", "#c58af9"];
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response) =>
   fn(req, res).catch((e) => {
@@ -22,26 +23,11 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Re
 api.get("/health", (_req, res) => res.json({ ok: true, ai: aiEnabled() }));
 
 // ---------- Auth ----------
-/** Dev/demo login: creates the user if needed. Replace with Telegram/phone/Google in production (PRD §2.2). */
-api.post(
-  "/auth/dev-login",
-  wrap(async (req, res) => {
-    const body = z.object({ username: z.string().regex(/^[a-z0-9_.]{3,20}$/i), name: z.string().min(1).max(60).optional(), region: z.string().optional() }).parse(req.body);
-    const username = body.username.toLowerCase();
-    let user = await db.query.users.findFirst({ where: eq(schema.users.username, username) });
-    if (!user) {
-      [user] = await db
-        .insert(schema.users)
-        .values({ username, name: body.name ?? username, region: body.region, avatarColor: COLORS[username.length % COLORS.length] })
-        .returning();
-    }
-    if (user.role === "bot") return res.status(403).json({ error: "reserved" });
-    res.json({ token: signToken({ id: user.id, username: user.username }), user });
-  }),
-);
+// dev-login, Telegram, Google, phone OTP, username onboarding: see routes/auth.ts (PRD §2.2).
+api.use("/auth", auth);
 
 // ---------- Users & ratings ----------
-async function profile(userId: string) {
+async function profile(userId: string, self = false) {
   const user = await db.query.users.findFirst({ where: eq(schema.users.id, userId) });
   if (!user) return null;
   const rows = await db.select().from(schema.ratings).where(eq(schema.ratings.userId, userId));
@@ -63,14 +49,14 @@ async function profile(userId: string) {
     peak: Math.round(r.peak),
     history: history.filter((h) => h.subjectId === r.subjectId && h.mode === r.mode).slice(-30).map((h) => Math.round(h.rating)),
   }));
-  return { ...user, ratings };
+  return { ...(self ? selfUser(user) : publicUser(user)), ratings };
 }
 
 api.get(
   "/me",
   authRequired,
   wrap(async (req, res) => {
-    const p = await profile(req.user!.id);
+    const p = await profile(req.user!.id, true);
     if (!p) return res.status(404).json({ error: "not_found" });
     res.json(p);
   }),
@@ -209,7 +195,8 @@ api.get(
       rows.map((r) => {
         const otherId = r.requesterId === me ? r.addresseeId : r.requesterId;
         const status = r.status === "pending" ? (r.requesterId === me ? "outgoing" : "incoming") : r.status;
-        return { user: users.find((u) => u.id === otherId), status, since: r.createdAt };
+        const u = users.find((x) => x.id === otherId);
+        return { user: u && publicUser(u), status, since: r.createdAt };
       }),
     );
   }),

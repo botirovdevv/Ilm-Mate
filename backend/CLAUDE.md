@@ -20,6 +20,7 @@ pnpm db:seed                # questions + demo users + bots (idempotent)
 pnpm dev                    # http://localhost:4000  (REST: /api, Socket.IO on the same port)
 pnpm typecheck
 pnpm smoke                  # e2e: two users play a full duel over Socket.IO (server must be running)
+pnpm test:auth              # Telegram hash unit checks + (server up) phone OTP / onboarding / Telegram e2e
 ```
 Local Postgres on this machine runs on port **5434** (`postgres://macbook@localhost:5434/ilm_mate`). Elsewhere use your own URL.
 
@@ -37,9 +38,13 @@ src/
     duel.ts             Duel class: server clock, scoring, winner rules, Glicko-2, persistence
     data.ts             player summaries, question picker (PRD §4.5), bot selection
   rating/glicko.ts      Glicko-2 wrapper (min RD 50, provisional RD > 110)
-  routes/api.ts         all REST endpoints
+  routes/api.ts         REST endpoints (mounts routes/auth.ts at /api/auth)
+  routes/auth.ts        login endpoints: dev-login, telegram, google, phone OTP, username onboarding
+  login/                accounts.ts (identities → users, default ratings, publicUser), telegram.ts (hash check),
+                        google.ts (ID token via JWKS), otp.ts (codes + limits), sms.ts (console / Eskiz stub)
   ai/openai.ts          explainAnswer(), generateQuiz()
 scripts/smoke-duel.ts   end-to-end duel test
+scripts/test-auth.ts    auth tests
 ```
 
 ## Rules that must not be broken
@@ -52,15 +57,27 @@ scripts/smoke-duel.ts   end-to-end duel test
 6. ESM: relative imports need the `.js` suffix.
 
 ## Auth
-`POST /api/auth/dev-login {username}` creates/returns a user and a 30-day JWT (demo only). Socket.IO clients pass it as `io(url, { auth: { token } })`; REST as `Authorization: Bearer <token>`. Real login (Telegram widget / phone OTP / Google) is TODO — issue the same JWT.
+All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`). Socket.IO clients pass it as `io(url, { auth: { token } })`; REST as `Authorization: Bearer <token>`.
+- **Telegram** Login Widget (`TELEGRAM_BOT_TOKEN`), **Google** ID token (`GOOGLE_CLIENT_ID`), **phone OTP** (console SMS in dev, `SMS_PROVIDER=eskiz` stub for prod). A method is off when its env is empty; `GET /api/auth/providers` tells the frontend.
+- Identities live on `users` (`telegram_id`, `google_sub`, `phone`, all unique). First login creates the user + 12 default ratings with a temporary `user_xxxx` username and `username_set=false`; the client then calls `POST /auth/username`. A login request that carries a valid Bearer token links the identity to that user instead.
+- Never return raw user rows: use `publicUser()` (others) / `selfUser()` (own `/me`) from `login/accounts.ts`; they strip phone/email/identity ids.
+- OTP: 6 digits, HMAC-hashed with `JWT_SECRET`, 5 min TTL, 5 attempts, 1 request/60 s and 5/hour per phone, 20/hour per IP (in memory). In non-production with the console sender the response includes `devCode`.
+- `dev-login` works only when `NODE_ENV != production` (or `ALLOW_DEV_LOGIN=1`).
 
 ## REST endpoints (`/api`)
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | /health | – | `{ ok, ai }` |
-| POST | /auth/dev-login | – | `{ username, name?, region? }` → `{ token, user }` |
-| GET | /me | ✓ | user + `ratings[]` (with `history` last 30) |
-| GET | /users/:username | – | same shape as /me |
+| GET | /auth/providers | – | `{ telegram, google, phone, dev }` booleans |
+| POST | /auth/dev-login | – | dev only. `{ username, name?, region? }` → session |
+| POST | /auth/telegram | opt | widget payload `{ id, first_name, …, auth_date, hash }` → session |
+| POST | /auth/google | opt | `{ credential }` (GIS ID token) → session |
+| POST | /auth/phone/request | – | `{ phone }` → `{ phone, expiresIn, devCode? }`; 429 `too_soon`/`too_many_requests` |
+| POST | /auth/phone/verify | opt | `{ phone, code }` → session; 400 `invalid_code` (+`attemptsLeft`), `code_expired`; 429 `too_many_attempts` |
+| POST | /auth/username | ✓ | `{ username, name? }` → session with a fresh token; 409 `username_taken` |
+| GET | /auth/username-available?username= | – | `{ available }` |
+| GET | /me | ✓ | user + `needsUsername` + `linked{telegram,google,phone}` + `ratings[]` (with `history` last 30) |
+| GET | /users/:username | – | public user fields + ratings (no identities / needsUsername) |
 | GET | /users/:username/duels?limit= | – | array of DuelRecord (newest first) |
 | GET | /duels/:id | opt | DuelRecord from the viewer's perspective (Review/Result screens) |
 | GET | /duels/:id/comments | – | review comments |

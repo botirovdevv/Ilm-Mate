@@ -23,6 +23,13 @@ export const users = pgTable("users", {
   birthYear: integer("birth_year"),
   xp: integer("xp").notNull().default(0),
   streak: integer("streak").notNull().default(0),
+  // Linked login identities (PRD §2.2). Private: never return these from public endpoints (see publicUser()).
+  telegramId: text("telegram_id").unique(),
+  googleSub: text("google_sub").unique(),
+  phone: text("phone").unique(), // E.164, e.g. +998901234567
+  email: text("email"),
+  /** false until a user created by Telegram/Google/phone picks their own username (onboarding). */
+  usernameSet: boolean("username_set").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastSeen: timestamp("last_seen", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -172,3 +179,19 @@ export const reports = pgTable("reports", {
   status: text("status", { enum: ["open", "resolved", "rejected"] }).notNull().default("open"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Phone OTP codes (PRD §2.2). Only an HMAC of the code is stored. */
+export const phoneOtps = pgTable(
+  "phone_otps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    phone: text("phone").notNull(),
+    codeHash: text("code_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    ip: text("ip"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("phone_otps_phone_idx").on(t.phone, t.createdAt)],
+);
