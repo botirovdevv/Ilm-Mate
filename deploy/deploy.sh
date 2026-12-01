@@ -19,4 +19,4 @@ cd ..
 sudo systemctl restart ilm-mate-backend ilm-mate-frontend
 sleep 3
 curl -fsS http://127.0.0.1:4010/api/health && echo
-curl -fsS -o /dev/null -w "frontend %{http_code}\n" http://127.0.0.1:3010/uz
+curl -fsS -o /dev/null -w "frontend %{http_code}\n" http://127.0.0.1:3010/login

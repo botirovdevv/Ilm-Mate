@@ -37,11 +37,18 @@ Last updated: 2026-12-02. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 5. ~~Anti-cheat signals~~ — done (see "Anti-cheat" below). Follow-ups: a moderator view listing `duel_players.suspicious = true`, tuning thresholds on real data, and acting on repeat flags (e.g. exclude from leaderboard).
 6. ~~Daily (async) duels~~ — done 2026-12-02 (see "Daily duels" below). Rematch and friend links are done too.
 
-## Deployment notes (Oracle Cloud VM planned)
-- Node 20+ and PostgreSQL on the VM; run `pnpm build && pnpm start` under PM2 (or systemd).
-- Put Nginx in front with HTTPS (needed: the Vercel frontend is HTTPS, browsers block ws:// from https pages). Proxy both `/api` and `/socket.io` (WebSocket upgrade headers).
-- Env: `DATABASE_URL`, `JWT_SECRET` (long random), `CORS_ORIGIN=https://<vercel-domain>`, `OPENAI_API_KEY` (optional).
-- Frontend env on Vercel: `NEXT_PUBLIC_USE_MOCK=0`, `NEXT_PUBLIC_SOCKET_URL=https://<api-domain>`, `NEXT_PUBLIC_API_URL=https://<api-domain>/api`.
+## Deployment (live since 2026-12-02): https://ilmmate.usm0n.uz
+- **Server**: Oracle Cloud VM `usm0n` (Ubuntu, arm64), `ssh usm0n`. Repo cloned (public HTTPS, no key needed) at `/srv/ilm-mate`. Node 24 (NodeSource) + pnpm 12 via corepack.
+- **Routing**: no Nginx. The server's existing remotely-managed Cloudflare Tunnel (`usm0n`, configured in the Cloudflare dashboard → Networking → Tunnels → Routes) has two routes for `ilmmate.usm0n.uz`, in this order:
+  1. path `^/(api|socket\.io)(/|$)` → `http://127.0.0.1:4010` (backend; WebSockets pass through the tunnel)
+  2. no path → `http://127.0.0.1:3010` (Next.js)
+  Same origin, so no CORS issues. The tunnel created the proxied CNAME. `app.set("trust proxy", 1)` is on so `req.ip` is the client IP.
+- **Postgres**: Docker container `ilm-mate-db` (postgres:16-alpine, volume `ilm-mate-pgdata`, `127.0.0.1:5434`) from `deploy/docker-compose.yml`; its password is in `deploy/.env` (not committed).
+- **Processes**: systemd units `ilm-mate-backend` (`node dist/index.js`, env from `backend/.env`) and `ilm-mate-frontend` (`next start -H localhost -p 3010`; keep `localhost`, with `127.0.0.1` every next-intl rewrite fails). Unit files are in `deploy/`; copy to `/etc/systemd/system/` if changed. Logs: `journalctl -u ilm-mate-backend -f`.
+- **Env**: `backend/.env` (NODE_ENV=production, PORT=4010, DATABASE_URL, JWT_SECRET, CORS_ORIGIN=https://ilmmate.usm0n.uz, GOOGLE_CLIENT_ID; no OpenAI key yet → AI fallbacks; no Eskiz → phone login hidden; dev-login off) and `frontend/.env.production.local` (NEXT_PUBLIC_USE_MOCK=0, NEXT_PUBLIC_API_URL=https://ilmmate.usm0n.uz/api, NEXT_PUBLIC_SOCKET_URL=https://ilmmate.usm0n.uz, NEXT_PUBLIC_GOOGLE_CLIENT_ID). NEXT_PUBLIC_* are baked in at build time → rebuild the frontend after changing them. Copies are kept in the owner's secret store.
+- **Redeploy**: `ssh usm0n /srv/ilm-mate/deploy.sh` (symlink to `deploy/deploy.sh`): git pull → DB container up → backend install + `db:push` + build → frontend install + build → restart both units → health checks. `db:push` runs without `--force`; if drizzle asks about a destructive change, run it by hand.
+- **Seed**: `pnpm db:seed` was run once (questions, demo users, bots).
+- **Google sign-in — pending**: Google Cloud project `ilm-mate` exists (owner's account); the OAuth consent setup stopped at the "Google API Services: User Data Policy" agreement, which the owner must accept. Then: Audience = External/Testing, add the owner as a test user, Data Access scopes `openid email profile`, Clients → Web application with origins `https://ilmmate.usm0n.uz` and `http://localhost:3000`. Put the client id in `backend/.env` `GOOGLE_CLIENT_ID` and `frontend/.env.production.local` `NEXT_PUBLIC_GOOGLE_CLIENT_ID` on the server, run `deploy.sh`, and check `/api/auth/providers` shows `google: true`. Until then the login page has no working sign-in method in production.
 
 ## Frontend integration — progress (2026-12-01, end of session)
 - Added `frontend/src/lib/backend.ts` (dev-login → JWT cached in localStorage, `apiGet`/`apiPost`).
