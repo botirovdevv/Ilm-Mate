@@ -124,44 +124,53 @@ export class Duel {
     const seat = this.seatOf(userId);
     if (seat === null || this.finished) return;
     this.sendMatchFound(seat);
-    if (this.phase === "question") {
-      this.emitTo(seat, "question.show", { index: this.index, question: toPublic(this.questions[this.index]), deadline: this.deadline, serverNow: Date.now() });
+    const st = this.seats[seat];
+    if (st.open) {
+      this.emitTo(seat, "question.show", { index: st.idx, question: toPublic(this.questions[st.idx]), deadline: st.deadline, serverNow: Date.now() });
     }
   }
 
+  // Each seat moves through the questions at its own pace (no waiting for the opponent).
+  private seats: { idx: number; deadline: number; shownAt: number; timer: NodeJS.Timeout | null; open: boolean; done: boolean }[] = [
+    { idx: -1, deadline: 0, shownAt: 0, timer: null, open: false, done: false },
+    { idx: -1, deadline: 0, shownAt: 0, timer: null, open: false, done: false },
+  ];
+
   private nextQuestion() {
-    if (this.finished) return;
-    this.index++;
-    if (this.index >= this.questions.length) return void this.finish("completed");
-    if (this.bothOfflineFor()) return void this.abort();
-    const q = this.questions[this.index];
-    this.pending = {};
-    this.botPlan = null;
     this.phase = "question";
-    this.shownAt = Date.now();
-    this.deadline = this.shownAt + this.cfg.secondsPerQuestion * 1000;
-    for (const seat of [0, 1] as Seat[]) {
-      this.emitTo(seat, "question.show", { index: this.index, question: toPublic(q), deadline: this.deadline, serverNow: Date.now() });
-      if (this.players[seat].isBot) this.scheduleBot(seat, q);
+    this.advance(0);
+    this.advance(1);
+  }
+
+  private advance(seat: Seat) {
+    if (this.finished) return;
+    const st = this.seats[seat];
+    st.idx++;
+    if (st.idx >= this.questions.length) {
+      st.done = true;
+      st.open = false;
+      if (this.seats[0].done && this.seats[1].done) void this.finish("completed");
+      return;
     }
-    this.timer = setTimeout(() => this.closeQuestion(), this.deadline - Date.now() + GRACE_MS);
+    const q = this.questions[st.idx];
+    st.open = true;
+    st.shownAt = Date.now();
+    st.deadline = st.shownAt + this.cfg.secondsPerQuestion * 1000;
+    this.index = Math.max(this.seats[0].idx, this.seats[1].idx);
+    this.shownAt = st.shownAt;
+    this.deadline = st.deadline;
+    this.emitTo(seat, "question.show", { index: st.idx, question: toPublic(q), deadline: st.deadline, serverNow: Date.now() });
+    if (this.players[seat].isBot) this.scheduleBot(seat, q);
+    st.timer = setTimeout(() => this.closeSeat(seat, null), st.deadline - Date.now() + GRACE_MS);
   }
 
   submit(userId: string, p: AnswerSubmitPayload) {
     const seat = this.seatOf(userId);
-    if (seat === null || this.phase !== "question" || this.pending[seat]) return;
-    if (p.questionId !== this.questions[this.index]?.id) return;
-    if (Date.now() > this.deadline + GRACE_MS) return; // late answers are ignored
-    this.pending[seat] = { ...p, at: Date.now() };
-    const other = (1 - seat) as Seat;
-    this.emitTo(other, "opponent.answered", { index: this.index });
-    if (this.pending[0] && this.pending[1]) return this.closeQuestion();
-    // A human answered and the bot is still "thinking": answer within 0.8–2.5 s so nobody waits long.
-    const plan = this.botPlan;
-    if (plan && plan.seat === other) {
-      this.botTimers.forEach(clearTimeout);
-      this.botTimers = [setTimeout(() => this.submit(this.players[other].summary.id, plan.payload), 800 + Math.random() * 1700)];
-    }
+    if (seat === null || this.finished) return;
+    const st = this.seats[seat];
+    if (!st.open || p.questionId !== this.questions[st.idx]?.id) return;
+    if (Date.now() > st.deadline + GRACE_MS) return;
+    this.closeSeat(seat, { ...p, at: Date.now() });
   }
 
   private scheduleBot(seat: Seat, q: DbQuestion) {
@@ -170,56 +179,45 @@ export class Duel {
     const correct = Math.random() < p;
     const wrong = q.options.filter((o) => !q.correctAnswer.includes(o.id));
     const answer = correct ? q.correctAnswer[0] : wrong[Math.floor(Math.random() * wrong.length)].id;
-    const delay = Math.min(this.cfg.secondsPerQuestion * 1000 - 800, (0.25 + Math.random() * 0.5) * q.avgTimeSec * 1000);
-    const payload = { questionId: q.id, answer: [answer], confident: false };
-    this.botPlan = { seat, payload };
-    this.botTimers.push(setTimeout(() => this.submit(bot.summary.id, payload), delay));
+    const delay = Math.min(this.cfg.secondsPerQuestion * 1000 - 800, (0.15 + Math.random() * 0.35) * q.avgTimeSec * 1000);
+    this.botTimers.push(setTimeout(() => this.submit(bot.summary.id, { questionId: q.id, answer: [answer], confident: false }), delay));
   }
 
-  private closeQuestion() {
-    if (this.phase !== "question" || this.finished) return;
-    if (this.timer) clearTimeout(this.timer);
-    this.botTimers.forEach(clearTimeout);
-    this.botTimers = [];
-    this.phase = "reveal";
-    const q = this.questions[this.index];
+  private closeSeat(seat: Seat, a: (AnswerSubmitPayload & { at: number }) | null) {
+    const st = this.seats[seat];
+    if (!st.open || this.finished) return;
+    st.open = false;
+    if (st.timer) clearTimeout(st.timer);
+    const q = this.questions[st.idx];
+    const ps = this.players[seat];
     const windowMs = this.cfg.secondsPerQuestion * 1000;
-
-    const results = ([0, 1] as Seat[]).map((seat) => {
-      const st = this.players[seat];
-      const a = this.pending[seat];
-      const timeMs = a ? Math.min(windowMs, a.at - this.shownAt) : windowMs;
-      const isCorrect = !!a && a.answer.length > 0 && a.answer.every((x) => q.correctAnswer.includes(x)) && a.answer.length === q.correctAnswer.length;
-      let confident = false;
-      if (a?.confident && st.confidenceLeft > 0) {
-        confident = true;
-        st.confidenceLeft--;
-      }
-      let points: number;
-      if (this.mode === "bullet") {
-        // PRD §4.3: 100 + speed bonus 0–50 per correct answer.
-        points = isCorrect ? 100 + Math.round(50 * Math.max(0, 1 - timeMs / windowMs)) : 0;
-      } else {
-        points = (isCorrect ? 1 : 0) + (confident ? (isCorrect ? 0.5 : -0.5) : 0);
-      }
-      st.score += points;
-      if (isCorrect) st.correctTimeMs += timeMs;
-      const r: PlayerQuestionResult & { questionId: string } = { questionId: q.id, answer: a?.answer ?? null, isCorrect, timeMs, confident, points };
-      st.answers.push(r);
-      return r;
-    }) as unknown as [PlayerQuestionResult, PlayerQuestionResult];
-
-    for (const seat of [0, 1] as Seat[]) {
-      const other = (1 - seat) as Seat;
-      this.emitTo(seat, "question.result", {
-        index: this.index,
-        correctAnswer: q.correctAnswer,
-        me: results[seat],
-        opponent: results[other],
-        score: { me: this.players[seat].score, opponent: this.players[other].score },
-      });
+    const timeMs = a ? Math.min(windowMs, a.at - st.shownAt) : windowMs;
+    const isCorrect = !!a && a.answer.length === q.correctAnswer.length && a.answer.every((x) => q.correctAnswer.includes(x));
+    let confident = false;
+    if (a?.confident && ps.confidenceLeft > 0) {
+      confident = true;
+      ps.confidenceLeft--;
     }
-    this.timer = setTimeout(() => this.nextQuestion(), REVEAL_MS);
+    const points =
+      this.mode === "bullet"
+        ? isCorrect ? 100 + Math.round(50 * Math.max(0, 1 - timeMs / windowMs)) : 0
+        : (isCorrect ? 1 : 0) + (confident ? (isCorrect ? 0.5 : -0.5) : 0);
+    ps.score += points;
+    if (isCorrect) ps.correctTimeMs += timeMs;
+    const r = { questionId: q.id, answer: a?.answer ?? null, isCorrect, timeMs, confident, points };
+    ps.answers.push(r);
+
+    const other = (1 - seat) as Seat;
+    const oppRes = this.players[other].answers.find((x) => x.questionId === q.id) ?? { answer: null, isCorrect: false, timeMs: 0, confident: false, points: 0 };
+    this.emitTo(seat, "question.result", {
+      index: st.idx,
+      correctAnswer: q.correctAnswer,
+      me: r,
+      opponent: oppRes,
+      score: { me: ps.score, opponent: this.players[other].score },
+    });
+    this.emitTo(other, "opponent.answered", { index: st.idx });
+    st.timer = setTimeout(() => this.advance(seat), 1100);
   }
 
   react(userId: string, code: ReactionCode) {
@@ -251,6 +249,7 @@ export class Duel {
     this.phase = "ended";
     if (this.timer) clearTimeout(this.timer);
     this.botTimers.forEach(clearTimeout);
+    for (const st of this.seats) if (st.timer) clearTimeout(st.timer);
     for (const p of this.players) if (activeDuels.get(p.summary.id) === this) activeDuels.delete(p.summary.id);
   }
 

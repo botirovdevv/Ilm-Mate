@@ -158,10 +158,9 @@ export class MockDuelTransport implements DuelTransport {
 
       const myTime = mine ? Date.now() - shownAt : windowMs;
       // Wait for the bot if it has not answered yet (Blitz is synchronous, PRD §4.6).
-      const remainingBot = bot.timeMs - myTime;
-      if (remainingBot > 0) await sleep(Math.min(remainingBot, 2500));
+      // Independent pace: the player moves on immediately; the bot's answer is its own.
       clearTimeout(botTimer);
-      const botTime = Math.min(bot.timeMs, myTime + 2500);
+      const botTime = bot.timeMs;
 
       const myCorrect = !!mine && mine.answer[0] === question.correctAnswer[0];
       let confident = false;
@@ -199,7 +198,7 @@ export class MockDuelTransport implements DuelTransport {
         opponent: oppResult,
         score: { ...score },
       });
-      await sleep(1800);
+      await sleep(1100);
     }
 
     if (this.cancelled) return;
