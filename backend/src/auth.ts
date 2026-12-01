@@ -1,5 +1,5 @@
 // Auth: short-lived JWT carrying the user id. Dev login creates users on the fly.
-// TODO(next dev): add Telegram Login Widget / phone OTP / Google (PRD §2.2) and issue the same JWT.
+// Issued by every login method in routes/auth.ts (dev-login, Telegram, Google, phone OTP; PRD §2.2).
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import { config } from "./config.js";

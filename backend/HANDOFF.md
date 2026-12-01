@@ -31,7 +31,7 @@ Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoi
    - Result/Review read `getDuelRecord()` from localStorage (`frontend/src/lib/realtime/duel-records.ts`); in real mode fetch `GET /api/duels/:id` instead.
    - ~~Profile/leaderboard/home hooks~~ done (see progress below). Still mock: friends, messages, comments, reports, notebooks, rooms, etc.
    - Backend gaps the UI shows as zeros: weekly XP / weekly rating growth (leaderboard "Haftalik" tab falls back to all-time order), leagues, online presence.
-2. **Real login** (PRD §2.2): Telegram Login Widget, phone OTP, Google → issue the same JWT.
+2. ~~Real login~~ — done 2026-12-01, see "Real login" below. Remaining: real Eskiz account test, profile/settings UI to link more methods (the API already links when the request carries a JWT).
 3. **Persistence of the rest of the product** (currently only in the frontend mock DB): messages, notebooks (+ file upload, pgvector RAG per PRD §6.7), rooms (+ LiveKit), communities, leagues/XP weeks, tournaments, notifications, teacher classes/assignments, moderation queue.
 4. **Scale-out**: matchmaker queue and `activeDuels` are in-memory → move to Redis if running more than one instance.
 5. ~~Anti-cheat signals~~ — done (see "Anti-cheat" below). Follow-ups: a moderator view listing `duel_players.suspicious = true`, tuning thresholds on real data, and acting on repeat flags (e.g. exclude from leaderboard).
@@ -66,3 +66,22 @@ Last updated: 2026-12-01. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 - Contract: optional `DuelEndPayload.integrity = { me, opponent }` of `IntegrityFlag { suspicious, reasons }` (mirrored in the frontend). Sent in `duel.end` and in `end` of `GET /api/duels/:id`.
 - Frontend: Result page shows a small "flagged for review" badge when either side is flagged (i18n keys `result.flaggedMe` / `result.flaggedOpponent`).
 - `pnpm smoke` now also checks that the REST record includes `end.integrity`.
+
+## Real login (2026-12-01)
+- Backend: `src/routes/auth.ts` + `src/login/*` (see `CLAUDE.md` → Auth). Schema: new `users` columns `telegram_id`, `google_sub`, `phone`, `email`, `username_set` and a `phone_otps` table → run `pnpm db:push` on every database.
+- Frontend: `/login` (`frontend/src/app/[locale]/login/page.tsx`) shows Google (GIS button), Telegram (widget), phone OTP and, in development, a dev-login box. Each button shows only when its frontend env is set **and** `GET /api/auth/providers` says the backend can verify it. New users pick a username, then go to `/onboarding`; returning users go to `/home`. Mock mode (`NEXT_PUBLIC_USE_MOCK=1`) keeps the old click-through demo.
+- `frontend/src/lib/backend.ts`: `loginWith()`, `requestPhoneCode()`, `chooseUsername()`, `setSession()`, `logout()`. `ensureLogin()` still dev-logins silently in development; in production builds it redirects to `/login` when there is no token.
+- Public endpoints no longer leak private columns (`/users/:username`, `/friends` use `publicUser()`).
+- Verified: `pnpm test:auth` (17 checks: Telegram hash with a fake bot token incl. tampering/expiry/wrong token; OTP request → resend limit → wrong code → right code → reuse blocked → 5-attempt lock; default ratings; username onboarding; Telegram login + linking to an existing account; dev-login), `pnpm smoke`, a forged RS256 Google token → 401, and the phone flow in a browser (code → username → /onboarding).
+- Not verified (needs real credentials): a real Google sign-in, a real Telegram widget login, Eskiz SMS delivery (the adapter is an untested stub).
+
+### Credentials the owner must provide
+| Where | Key | How to get it |
+|---|---|---|
+| backend | `TELEGRAM_BOT_TOKEN` | @BotFather → `/newbot`; then `/setdomain` = the frontend domain (the widget does not work on `localhost`; use a tunnel/real domain) |
+| frontend | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | the same bot's username, without `@` |
+| backend | `GOOGLE_CLIENT_ID` | Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web application); add the frontend origins (incl. `http://localhost:3000`) to "Authorized JavaScript origins" |
+| frontend | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | the same client id |
+| backend | `SMS_PROVIDER=eskiz`, `ESKIZ_EMAIL`, `ESKIZ_PASSWORD`, `ESKIZ_FROM` | eskiz.uz account; sender id (default `4546`) and an approved SMS template for "Ilm-Mate tasdiqlash kodi: <code>" |
+| backend | `JWT_SECRET` | long random string (also keys the OTP hashes) |
+Without Eskiz in production, phone login is hidden (console sender is dev only). Behind Nginx, consider `app.set("trust proxy", 1)` so the per-IP OTP limit sees real client IPs.
