@@ -441,7 +441,7 @@ function ChatView({
       <ReportDialog
         open={reportOpen}
         onClose={() => setReportOpen(false)}
-        reasons={["Haqorat yoki so‘kinish", "Spam", "Shaxsiy ma’lumot so‘rash", "Boshqa"]}
+        reasons={["Haqorat yoki so‘kinish", "Qo‘rqitish yoki tahdid", "Odobsiz (18+) xabar yoki rasm", "Shaxsiy ma’lumot so‘rash", "Spam", "Boshqa"]}
         onSubmit={(reason) => {
           report(userId, "user", reason, "chat");
           setReportOpen(false);

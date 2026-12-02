@@ -99,6 +99,20 @@ function LiveDuel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Stall guard: if the server stops answering (restart, network loss) the question timer runs out and nothing
+  // follows. After a grace period, tell the player and offer a way out instead of waiting forever.
+  const [stalled, setStalled] = useState(false);
+  useEffect(() => {
+    if (!USE_BACKEND || duel.phase !== "question") return;
+    const st = useDuel.getState();
+    const left = st.deadline - (Date.now() + st.clockOffset);
+    const id = window.setTimeout(() => {
+      const now = useDuel.getState();
+      if (now.phase === "question" && now.index === duel.index) setStalled(true);
+    }, Math.max(0, left) + 15_000);
+    return () => window.clearTimeout(id);
+  }, [duel.phase, duel.index]);
+
   // Anti-cheat signals (PRD §4.11): tab switches are reported to the server.
   useEffect(() => {
     const onVis = () => {
@@ -118,6 +132,12 @@ function LiveDuel() {
       onContextMenu={(e) => duel.phase === "question" && e.preventDefault()}
     >
       {challengeError && <ChallengeErrorView reason={challengeError} code={challenge ?? ""} />}
+      {stalled && duel.phase === "question" && (
+        <div role="alert" className="fixed inset-x-3 bottom-4 z-50 mx-auto flex max-w-xl items-center gap-3 rounded-lg bg-elev p-4 shadow-lg">
+          <p className="flex-1 text-[14px] font-semibold text-fg">Server bilan aloqa uzildi. Duel davom eta olmaydi.</p>
+          <Link href="/play" className={pressKey({ tone: "plain" })}>Chiqish</Link>
+        </div>
+      )}
       {!challengeError && duel.phase === "queue" && challenge && (
         <ChallengeWaitView
           code={challenge}

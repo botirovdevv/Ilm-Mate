@@ -55,7 +55,7 @@ export const HISTORY_BANK: Question[] = [
     "Xumo — baxt va erkinlik ramzi.", 1000),
   w("Member_states_of_the_United_Nations")("h33", "Mustaqillik", "O‘zbekiston BMTga qachon a’zo bo‘lgan?", ["1992-yil 2-mart", "1991-yil 31-avgust", "1992-yil 8-dekabr", "1993-yil 1-yanvar"], 0,
     "O‘zbekiston 1992-yil 2-martda BMTning to‘laqonli a’zosi bo‘lgan.", 1400),
-  w("Uzbekistani_som")("h34", "Mustaqillik", "Milliy valyuta — so‘m muomalaga qaysi yili kiritilgan (1994-yil 1-iyuldan doimiy so‘m)?", ["1994-yil", "1991-yil", "1992-yil", "1996-yil"], 0,
+  w("Uzbekistani_som")("h34", "Mustaqillik", "Milliy valyuta — so‘m doimiy pul birligi sifatida qaysi yili muomalaga kiritilgan?", ["1994-yil", "1991-yil", "1992-yil", "1996-yil"], 0,
     "1993-yil noyabrda so‘m-kupon, 1994-yil 1-iyuldan esa milliy valyuta — so‘m muomalaga kiritilgan.", 1350),
   w("Silk_Road")("h35", "Buyuk ipak yo‘li", "Buyuk ipak yo‘li qachon faoliyat boshlagan?", ["Mil. avv. II asrda", "Milodiy X asrda", "Mil. avv. VI asrda", "XV asrda"], 0,
     "Xan sulolasi davrida (mil. avv. II asr, Chjan Szyan elchiligidan so‘ng) muntazam savdo yo‘liga aylangan.", 1250),

@@ -65,6 +65,7 @@ export function teacherErrorText(e: unknown): string {
       teacher: "O‘qituvchi topshiriqni yecha olmaydi",
       user_not_found: "Foydalanuvchi sinfda topilmadi",
       forbidden: "Ruxsat yo‘q",
+      adult_only: "O‘qituvchi rejimi faqat 18 yoshdan kattalar uchun. Sozlamalar → Profil’da tug‘ilgan yilingizni kiriting",
       invalid_input: "Ma’lumotlarni tekshiring",
     } as Record<string, string>
   )[String(e.body.error)] ?? "Xatolik yuz berdi";

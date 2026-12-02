@@ -48,10 +48,26 @@ export interface ServerProfile {
   leagueName?: string;
   streak: number;
   createdAt: string;
-  lastSeen: string;
+  /** Only for myself and friends (privacy: never shown to strangers). */
+  lastSeen?: string;
   ratings: ServerRating[];
+  /** Own /me only. */
+  birthYear?: number | null;
+  minor?: boolean;
+  privacy?: ServerPrivacy;
+  /** Someone else's profile that is hidden from me (privacy "friends" / "private"). */
+  private?: boolean;
+  ratingsHidden?: boolean;
   /** Badges earned on the server (`champion` = "Turnir g‘olibi"). */
   badges?: UserBadge[];
+}
+export interface ServerPrivacy {
+  profile: "public" | "friends" | "private";
+  challenge: "everyone" | "friends" | "nobody";
+  friendReq: "everyone" | "fof" | "nobody";
+  showRating: boolean;
+  league: boolean;
+  dmStrangers: boolean;
 }
 interface ServerLeaderRow {
   rank: number;
@@ -108,8 +124,8 @@ function relTime(at: number) {
 const DEFAULT_LEAGUE = "Bronza";
 
 export function profileToUser(p: ServerProfile, isMe: boolean): MockUser {
-  const seen = new Date(p.lastSeen).getTime();
-  const online = isMe || Date.now() - seen < 5 * 60_000;
+  const seen = p.lastSeen ? new Date(p.lastSeen).getTime() : NaN;
+  const online = isMe || (Number.isFinite(seen) && Date.now() - seen < 5 * 60_000);
   return {
     id: p.id,
     username: p.username,
@@ -124,10 +140,12 @@ export function profileToUser(p: ServerProfile, isMe: boolean): MockUser {
     streak: p.streak,
     league: p.leagueName ?? DEFAULT_LEAGUE,
     online: online ? "online" : "offline",
-    lastSeen: online ? "hozir" : relTime(seen),
+    lastSeen: online ? "hozir" : Number.isFinite(seen) ? relTime(seen) : "yashirin",
     role: p.role === "bot" ? "student" : p.role,
     isMe: isMe || undefined,
     badges: p.badges ?? [],
+    privateProfile: p.private || undefined,
+    ratingsHidden: p.ratingsHidden || undefined,
   };
 }
 

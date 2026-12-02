@@ -223,3 +223,23 @@ Rooms (PRD §7) are persisted and the room screen runs on real audio/video. Endp
 - **Tournament leftovers**: "Turnir g‘olibi" (`champion`) badge awarded at finish → the profile's awards tab lights it (×N) in real mode (other badges stay greyed in real mode: no server data yet). Teacher "Sinf turniri" opens the create-tournament modal for the class (default unrated) → class-only tournament + notifications to its students; mock mode keeps the toast.
 - **Verified**: `pnpm smoke:moderation` (110 checks), `smoke:tournaments` (+ badge checks) and every other suite: smoke, smoke:social, test:auth, smoke:daily (`DAILY_SWEEP_MS=2000`), smoke:messages, smoke:leagues, smoke:notebooks, smoke:communities, smoke:rooms (local LiveKit), smoke:teacher. Both typechecks, contract diff clean, `pnpm build` (real) + a mock-mode build. Headless Chrome (390 px): `/mod` as admin lists the seeded reports, `/admin` shows server stats, a student sees "faqat moderator va adminlar uchun"; the mock build renders `/mod`, `/admin`, `/profile/me` with no console errors. Action buttons were exercised by the smoke test, not clicked in a browser.
 - **Not done / follow-ups**: report buttons on community posts/comments/rooms in the UI (the API accepts them); teacher question submission into the pending queue (UI still mock-only); admin "Sozlamalar" flags and content editor aren't persisted; ban appeals; other badges (first win, streaks…) have no server logic; the ban cache is per instance.
+
+## Security, child safety, content strategy, Live Quiz (2026-12-02, later)
+Done and verified (`pnpm smoke:safety`, `pnpm smoke:livequiz`, all earlier smoke suites except `smoke:rooms` — needs LiveKit —
+pass against a fresh `ilm_mate_test`; manual Chrome run of settings, live quiz host + player, moderation, review):
+- Security: helmet, shared rate limiter, AI endpoints need login, dev-login can't open real accounts, comment/limit validation,
+  14-day JWT, `NODE_ENV=production` in `deploy/ilm-mate-backend.service`.
+- PRD §5.4: server-side privacy (settings page wired), minors protection, hidden personal data, open-room approval, room chat
+  reports, report severity + "shoshilinch" banner in /mod, camera confirm in public rooms, parental controls placeholder.
+- PRD §5.5: question origin/licence/source, community submissions (`/questions/new` page), moderator approve-with-edit,
+  provenance badge with source link on Review.
+- Question bank: 238 questions (was 34). `pnpm check:questions`.
+- Live Quiz (Kahoot-style): `/live` (PIN join + host form), `/live/[pin]` (host big screen / player phone screen); quiz rooms
+  link to it on the real backend.
+
+**Production rollout (not deployed yet):** `pnpm db:push` adds `users.privacy`, `questions.origin/license/source_name/source_url/
+reviewed_by/reviewed_at`, `reports.category/severity`, `rooms.approval`, `live_quizzes`; then `pnpm db:seed` loads the new
+questions (upsert). Make sure `JWT_SECRET` is ≥ 32 chars (startup warns) and copy the updated systemd unit.
+
+Not done yet: parental controls (placeholder only), Redis for rate limits / live quiz sessions when scaling out, token
+revocation on password change, a full rating-history page, persisted flashcards / spaced repetition.

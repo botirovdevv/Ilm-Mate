@@ -52,8 +52,15 @@ async function placeInGroup(tx: Tx, w: LeagueWeek, tier: number): Promise<string
 export async function awardXp(tx: Tx, userId: string, amount: number, at = new Date()): Promise<number> {
   if (amount <= 0) return 0;
   // Locking the user row serializes concurrent grants for one player (group seat + cap stay consistent).
-  const [u] = await tx.select({ tier: users.leagueTier, role: users.role }).from(users).where(eq(users.id, userId)).for("update");
+  const [u] = await tx.select({ tier: users.leagueTier, role: users.role, privacy: users.privacy }).from(users).where(eq(users.id, userId)).for("update");
   if (!u || u.role === "bot") return 0;
+  // Privacy "Haftalik liga" off: XP still counts on the profile, but the player isn't placed in a league group
+  // (the daily cap exists for fair league competition, so it doesn't apply here either).
+  if (u.privacy?.league === false) {
+    const award = Math.round(amount);
+    await tx.update(users).set({ xp: sql`${users.xp} + ${award}` }).where(eq(users.id, userId));
+    return award;
+  }
   const w = weekOf(at);
   const day = dayKey(at);
   const [m] = await tx.select().from(leagueMembers).where(and(eq(leagueMembers.week, w.key), eq(leagueMembers.userId, userId)));

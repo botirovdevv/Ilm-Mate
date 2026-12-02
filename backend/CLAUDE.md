@@ -44,6 +44,10 @@ pnpm smoke:tournaments      # e2e: REST rules + a full arena, swiss and knockout
                             #   (start the server with TOURNEY_TICK_MS=500 TOURNEY_NOSHOW_MS=3000)
 pnpm smoke:moderation       # e2e: roles + make-admin CLI, reports (question/user-from-chat/message/post/comment/room), queue actions,
                             #   bans (REST + socket + login refused), anti-cheat flags, pending questions, audit log, admin, class tournament
+pnpm smoke:safety           # e2e: security headers/limits, privacy settings, minors, report severity, open-room approval,
+                            #   community questions (start the server with RATE_LIMIT_SCALE=50 for repeated runs)
+pnpm smoke:livequiz         # e2e: Live Quiz (Kahoot-style) host + 3 players: lobby, kick, scoring, streak, timeout, podium, history
+pnpm check:questions        # validates the seed bank (ids, 4 distinct options, answer, explanation, licence, duplicate stems, KaTeX)
 pnpm make-admin <username> [admin|moderator|teacher|student]   # set a platform role from the CLI (default admin)
 ```
 All smoke scripts take `BASE_URL=http://localhost:<port>`.
@@ -141,8 +145,27 @@ scripts/smoke-teacher.ts teacher classes end to end (pnpm smoke:teacher)
 6. ESM: relative imports need the `.js` suffix.
 7. **XP only through `awardXp(tx, userId, amount)`** (`leagues/leagues.ts`), inside the transaction that earns it. Never `update users set xp = …` directly: the daily cap and the weekly league row would drift.
 
+## Security, privacy, content (2026-12-02)
+- `helmet` headers; `src/lib/rate-limit.ts` = in-memory sliding-window limiter (pruned every minute) + `rateLimit(max, ms, name)`
+  middleware (per user, else per IP). API-wide 1200/min per IP; tighter limits on AI, comments, friend requests, reports,
+  challenges, question submissions, live quiz create/join. `RATE_LIMIT_SCALE` multiplies HTTP limits (tests only).
+- dev-login: still only outside production (or `ALLOW_DEV_LOGIN=1`), and it refuses any account that has a real login
+  method (Telegram / Google / phone / email). The systemd unit sets `NODE_ENV=production`. JWT lifetime 14 days.
+- Privacy (`src/social/privacy.ts`, column `users.privacy` jsonb): profile (public/friends/private), challenge, friendReq
+  (everyone/fof/nobody), showRating, league, dmStrangers. **Minors = birth year < 18 years ago OR unknown**: never stranger
+  DMs. Birth year can be set once (`birth_year_locked`). `publicUser()` never returns birth year, school, last seen or privacy
+  (last seen only to friends). Teacher role needs an adult birth year (`adult_only`). League off = no league group, XP on the
+  profile only.
+- Rooms: `rooms.approval` — a public room by a minor (non-staff) is `pending` (unlisted) until `/mod/rooms` approves.
+  Room chat messages are reportable (`room_message`). Reports have `category` + `severity` (child-safety → high, sorted
+  first, moderators notified).
+- Questions (PRD §5.5): `origin` verified/ai/community, `license`, `source_name`, `source_url`, `reviewed_by/at`.
+  Community submissions `/api/questions` → pending → `/mod/questions/:id {action, note?, edit?}`. AI questions never enter
+  rated duels (`origin <> 'ai'` in the picker). Seed bank: `src/db/bank/*.ts` (mirrored in `frontend/src/mocks/bank/`).
+- Live Quiz: `src/livequiz/livequiz.ts`, `routes/live.ts`, socket `lq.*` (see contract "Live Quiz").
+
 ## Auth
-All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`). Socket.IO clients pass it as `io(url, { auth: { token } })`; REST as `Authorization: Bearer <token>`.
+All methods return the same 14-day JWT (`{ token, user, isNew, needsUsername }`). Socket.IO clients pass it as `io(url, { auth: { token } })`; REST as `Authorization: Bearer <token>`.
 - **Telegram** Login Widget (`TELEGRAM_BOT_TOKEN`), **Google** ID token (`GOOGLE_CLIENT_ID`), **phone OTP** (console SMS in dev, `SMS_PROVIDER=eskiz` stub for prod). A method is off when its env is empty; `GET /api/auth/providers` tells the frontend.
 - Identities live on `users` (`telegram_id`, `google_sub`, `phone`, all unique). First login creates the user + 12 default ratings with a temporary `user_xxxx` username and `username_set=false`; the client then calls `POST /auth/username`. A login request that carries a valid Bearer token links the identity to that user instead.
 - Never return raw user rows: use `publicUser()` (others) / `selfUser()` (own `/me`) from `login/accounts.ts`; they strip phone/email/identity ids.
@@ -178,7 +201,15 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /auth/email/password | ✓ | `{ currentPassword, newPassword }` → `{ ok }`; 400 `no_password` / `wrong_password` / `weak_password`, 429 `too_many_attempts` |
 | GET | /auth/email/dev-outbox?to= | – | dev only (console mailer): emails sent, newest first (tests) |
 | GET | /me | ✓ | user + `needsUsername` + `linked{telegram,google,phone,email}` (phone/email masked) + `weeklyXp` + `leagueTier`/`leagueName` + `ratings[]` (with `history` last 30) |
-| GET | /users/:username | – | public user fields (incl. `weeklyXp`, `leagueTier`, `leagueName`) + ratings (no identities / needsUsername) |
+| PATCH | /me | ✓ | `{ name?, username?, region?, school?, birthYear? }` (strict); 403 `birth_year_locked`, 409 `username_taken` |
+| GET / PATCH | /me/privacy | ✓ | Privacy + `minor`; PATCH partial; 403 `minor_locked` (dmStrangers for minors) |
+| GET / POST / DELETE | /questions/mine, /questions, /questions/:id | ✓ | my submissions / submit QuestionSubmitPayload (201 MyQuestion; 409 `duplicate_question`, 400 `duplicate_options`, 429 `too_many_pending`) / withdraw a pending one |
+| GET | /questions/stats | – | approved count per subject × origin |
+| POST | /live | ✓ | LiveQuizCreatePayload → 201 LiveQuizState (host, PIN); 409 `not_enough_questions` |
+| GET | /live/:pin, /live/mine, /live/history | ✓ | state for me / my open sessions / my hosted finished sessions |
+| POST | /live/:pin/join, /live/:pin/leave | ✓ | `{ nickname }` → state; 404, 409 `already_started` / `full` / `host_cannot_play`, 403 `kicked`, 400 `bad_nickname` / `nickname_blocked` |
+| GET / POST | /mod/rooms, /mod/rooms/:code | mod | pending public rooms / `{ action: approve\|reject }` |
+| GET | /users/:username | opt | public user fields (no birth year / school / last seen); `private: true` card when hidden by privacy, `ratingsHidden` (incl. `weeklyXp`, `leagueTier`, `leagueName`) + ratings (no identities / needsUsername) |
 | GET | /users/:username/duels?limit= | – | array of DuelRecord (newest first) |
 | GET | /duels/:id | opt | DuelRecord from the viewer's perspective (Review/Result screens) |
 | GET | /duels/:id/comments | – | review comments |
@@ -198,8 +229,8 @@ All methods return the same 30-day JWT (`{ token, user, isNew, needsUsername }`)
 | POST | /notifications/read | ✓ | `{ ids? }` (all when omitted) → `{ unread }` |
 | GET | /unread | ✓ | `{ messages, conversations, notifications }` badge counters |
 | POST | /reports | ✓ | ReportPayload `{ targetType: question\|user\|room\|message\|post\|comment, targetId, reason 2–200, context?: "chat" }` → `{ ok, id, duplicate }`. Target must exist (404; messages only by someone in the conversation), own → 400 `own`, same open report again = `duplicate` (no-op), 30/h (429). 3 reports on a question pull it from duels (`report_count < 3`) |
-| POST | /ai/explain | opt | `{ questionId, picked }` → `{ text, source: "ai" \| "fallback" }` |
-| POST | /ai/quiz | opt | `{ subjectId, count, sourceText? }` → AI questions or random bank questions |
+| POST | /ai/explain | ✓ | `{ questionId, picked }` → `{ text, source: "ai" \| "fallback" }` (20/min) |
+| POST | /ai/quiz | ✓ | `{ subjectId, count, sourceText? }` → AI questions or random bank questions |
 | POST | /challenges | ✓ | `{ subjectId, mode: bullet\|blitz\|rapid, rated? }` → 201 ChallengeInfo (6-char code, 1 h TTL) |
 | GET | /challenges/:code | opt | ChallengeInfo (`status`: open/accepted/expired/cancelled, `isMine`), 404 if unknown |
 | DELETE | /challenges/:code | ✓ | creator cancels an open challenge |

@@ -5,17 +5,18 @@ import { useSearchParams } from "next/navigation";
 import { useLocale } from "next-intl";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Bell, ChevronRight, Download, Globe, Lock, Moon, RotateCcw, Shield, Sun, Trash2, User, UserCog, type LucideIcon,
+  ArrowLeft, Bell, ChevronRight, Download, Globe, Lock, Moon, RotateCcw, Shield, ShieldCheck, Sun, Trash2, User, UserCog, type LucideIcon,
 } from "lucide-react";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
 import { Field, Input, Modal, Select, Toggle } from "@/components/kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { setPrivacy, useMe, usePrivacy } from "@/lib/api";
+import { useMe } from "@/lib/api";
+import { profileErrorText, saveProfile, updatePrivacy, usePrivacySettings, type Privacy } from "@/lib/api/privacy";
 import { meQuery } from "@/lib/api/server";
-import { changePassword, emailRegister, getProviders, USE_BACKEND } from "@/lib/backend";
+import { ApiError, changePassword, emailRegister, getProviders, USE_BACKEND } from "@/lib/backend";
 import { emailErrText, EMAIL_RE, MIN_PASSWORD } from "@/components/marketing/email-auth";
-import { ME_AGE, readPref, writePref } from "@/lib/api/social";
+import { readPref, writePref } from "@/lib/api/social";
 import { useDb } from "@/mocks/db/store";
 import { REGIONS } from "@/mocks/db/users";
 import { cn } from "@/lib/utils";
@@ -142,23 +143,44 @@ const bigInput = "h-12 text-[16px]";
 // ---------- Profil ----------
 function ProfileSection() {
   const me = useMe();
-  const base = { name: me.name, username: me.username, region: me.region, school: me.school };
+  const { data: server } = useQuery({ ...meQuery, enabled: USE_BACKEND });
+  const base = { name: me.name, username: me.username, region: me.region, school: me.school, birthYear: server?.birthYear ? String(server.birthYear) : "" };
   const [form, setForm] = useState(base);
-  useEffect(() => setForm(readPref("profile", base)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [saving, setSaving] = useState(false);
+  // Real mode: the form follows the server profile; mock: the locally saved demo profile.
+  useEffect(() => setForm(USE_BACKEND ? base : readPref("profile", base)), [server?.id, server?.birthYear]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const usernameOk = /^[a-z0-9_.]{3,20}$/.test(form.username);
+  const year = new Date().getFullYear();
+  const birthLocked = USE_BACKEND && !!server?.birthYear;
+  const by = form.birthYear ? Number(form.birthYear) : null;
+  const birthOk = by === null || (Number.isInteger(by) && by >= year - 100 && by <= year - 6);
 
   return (
     <section>
       <div className={card}>
         <form
           className="grid gap-4 p-4 sm:grid-cols-2"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             if (!form.name.trim()) return toast.error("Ism bo‘sh bo‘lmasligi kerak");
             if (!usernameOk) return toast.error("Foydalanuvchi nomi noto‘g‘ri");
-            writePref("profile", form);
-            toast.success("Profil saqlandi");
+            if (!birthOk) return toast.error("Tug‘ilgan yil noto‘g‘ri");
+            setSaving(true);
+            try {
+              await saveProfile({
+                name: form.name.trim(),
+                username: form.username,
+                region: form.region || null,
+                school: form.school.trim() || null,
+                ...(!birthLocked && by ? { birthYear: by } : {}),
+              });
+              toast.success("Profil saqlandi");
+            } catch (err) {
+              toast.error(profileErrorText(err instanceof ApiError ? err.body.error : undefined));
+            } finally {
+              setSaving(false);
+            }
           }}
         >
           <Field label="Ism">
@@ -173,12 +195,23 @@ function ProfileSection() {
               {REGIONS.map((r) => <option key={r}>{r}</option>)}
             </Select>
           </Field>
-          <Field label="Maktab">
+          <Field label="Maktab" hint="Faqat sizga va o‘qituvchingizga ko‘rinadi">
             <Input value={form.school} onChange={set("school")} maxLength={60} className={bigInput} />
+          </Field>
+          <Field label="Tug‘ilgan yil" hint={birthLocked ? "Bir marta kiritiladi va o‘zgartirilmaydi" : "Hech kimga ko‘rsatilmaydi. 18 yoshgacha bo‘lganlar uchun qo‘shimcha himoya yoqiladi."}>
+            <Input
+              inputMode="numeric"
+              value={form.birthYear}
+              disabled={birthLocked}
+              onChange={(e) => setForm((f) => ({ ...f, birthYear: e.target.value.replace(/\D/g, "").slice(0, 4) }))}
+              placeholder="2009"
+              aria-invalid={!birthOk}
+              className={cn(bigInput, !birthOk && "border-bad", birthLocked && "opacity-60")}
+            />
           </Field>
           <div className="flex gap-2 sm:col-span-2 sm:justify-end">
             <PressKey type="button" tone="plain" size="lg" className="flex-1 sm:flex-none" onClick={() => setForm(base)}>Bekor</PressKey>
-            <PressKey type="submit" tone="primary" size="lg" className="flex-1 sm:flex-none">Saqlash</PressKey>
+            <PressKey type="submit" tone="primary" size="lg" className="flex-1 sm:flex-none" disabled={saving}>{saving ? "Saqlanmoqda…" : "Saqlash"}</PressKey>
           </div>
         </form>
       </div>
@@ -188,51 +221,66 @@ function ProfileSection() {
 
 // ---------- Maxfiylik ----------
 function PrivacySection() {
-  const p = usePrivacy();
-  const minor = ME_AGE < 18;
-  const change = (key: string, label: string) => (v: string | boolean) => {
-    setPrivacy(key, v);
-    toast.success(`${label}: saqlandi`);
+  const { privacy: p, minor } = usePrivacySettings();
+  const change = <K extends keyof Privacy>(key: K, label: string) => async (v: Privacy[K]) => {
+    try {
+      await updatePrivacy({ [key]: v } as Partial<Privacy>);
+      toast.success(`${label}: saqlandi`);
+    } catch (err) {
+      toast.error(profileErrorText(err instanceof ApiError ? err.body.error : undefined));
+    }
   };
   return (
-    <section className={cn(card, "divide-y divide-black/20")}>
-      <Row stack title="Profil">
-        <Seg
-          value={String(p.profile ?? "public")}
-          onChange={change("profile", "Profil")}
-          options={[{ value: "public", label: "Hamma" }, { value: "friends", label: "Do‘stlar" }, { value: "private", label: "Faqat men" }]}
-        />
-      </Row>
-      <Row stack title="Duelga chaqirish">
-        <Seg
-          value={String(p.challenge ?? "everyone")}
-          onChange={change("challenge", "Duel chaqiruvlari")}
-          options={[{ value: "everyone", label: "Hamma" }, { value: "friends", label: "Do‘stlar" }, { value: "nobody", label: "Hech kim" }]}
-        />
-      </Row>
-      <Row stack title="Do‘stlik so‘rovi">
-        <Seg
-          value={String(p.friendReq ?? "everyone")}
-          onChange={change("friendReq", "Do‘stlik so‘rovlari")}
-          options={[{ value: "everyone", label: "Hamma" }, { value: "fof", label: "Do‘st do‘sti" }, { value: "nobody", label: "Hech kim" }]}
-        />
-      </Row>
-      <Row title="Reytingni ko‘rsatish">
-        <Toggle label="Reytingni ko‘rsatish" checked={!!p.showRating} onChange={change("showRating", "Reyting ko‘rinishi")} />
-      </Row>
-      <Row title="Haftalik liga">
-        <Toggle label="Ligada qatnashish" checked={!!p.league} onChange={change("league", "Liga")} />
-      </Row>
-      <Row
-        disabled={minor}
-        title="Notanishlardan xabar"
-        hint={minor ? <span className="inline-flex items-center gap-1"><Lock className="size-3.5" /> 18+</span> : undefined}
-      >
-        <div className={cn(minor && "pointer-events-none")} aria-disabled={minor}>
-          <Toggle label="Notanishlardan xabarlar" checked={minor ? false : !!p.dmStrangers} onChange={change("dmStrangers", "Notanishlardan xabarlar")} />
-        </div>
-      </Row>
-    </section>
+    <div className="space-y-4">
+      {minor && (
+        <p className="flex items-start gap-2 rounded-lg bg-elev px-4 py-3 text-[13.5px] text-fg-muted">
+          <ShieldCheck className="mt-0.5 size-4 shrink-0 text-ok" />
+          18 yoshgacha bo‘lgan foydalanuvchilar uchun himoya yoqilgan: notanishlar sizga xabar yoza olmaydi, ochiq xonalaringiz moderator tekshiruvidan o‘tadi, tug‘ilgan yilingiz va maktabingiz hech kimga ko‘rinmaydi.
+        </p>
+      )}
+      <section className={cn(card, "divide-y divide-black/20")}>
+        <Row stack title="Profil">
+          <Seg
+            value={p.profile}
+            onChange={change("profile", "Profil")}
+            options={[{ value: "public", label: "Hamma" }, { value: "friends", label: "Do‘stlar" }, { value: "private", label: "Faqat men" }]}
+          />
+        </Row>
+        <Row stack title="Duelga chaqirish">
+          <Seg
+            value={p.challenge}
+            onChange={change("challenge", "Duel chaqiruvlari")}
+            options={[{ value: "everyone", label: "Hamma" }, { value: "friends", label: "Do‘stlar" }, { value: "nobody", label: "Hech kim" }]}
+          />
+        </Row>
+        <Row stack title="Do‘stlik so‘rovi">
+          <Seg
+            value={p.friendReq}
+            onChange={change("friendReq", "Do‘stlik so‘rovlari")}
+            options={[{ value: "everyone", label: "Hamma" }, { value: "fof", label: "Do‘st do‘sti" }, { value: "nobody", label: "Hech kim" }]}
+          />
+        </Row>
+        <Row title="Reytingni ko‘rsatish">
+          <Toggle label="Reytingni ko‘rsatish" checked={p.showRating} onChange={change("showRating", "Reyting ko‘rinishi")} />
+        </Row>
+        <Row title="Haftalik liga">
+          <Toggle label="Ligada qatnashish" checked={p.league} onChange={change("league", "Liga")} />
+        </Row>
+        <Row
+          disabled={minor}
+          title="Notanishlardan xabar"
+          hint={minor ? <span className="inline-flex items-center gap-1"><Lock className="size-3.5" /> 18+</span> : "Faqat kattalar uchun. Bloklangan foydalanuvchilar baribir yoza olmaydi."}
+        >
+          <div className={cn(minor && "pointer-events-none")} aria-disabled={minor}>
+            <Toggle label="Notanishlardan xabarlar" checked={minor ? false : p.dmStrangers} onChange={change("dmStrangers", "Notanishlardan xabarlar")} />
+          </div>
+        </Row>
+      </section>
+      <section className={cn(card, "px-4 py-3")}>
+        <p className="text-[15px] font-semibold text-fg">Ota-onalar nazorati</p>
+        <p className="mt-0.5 text-[13px] text-fg-muted">Tez orada: ota-ona farzandining faolligi, o‘yin vaqti va xabarlar sozlamalarini kuzata oladi.</p>
+      </section>
+    </div>
   );
 }
 

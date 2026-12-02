@@ -18,6 +18,8 @@ import type {
   ModReportItem,
   ModSummary,
   ModUserRef,
+  ModPendingRoom,
+  ModQuestionDecision,
   PlatformRole,
   ReportPayload,
 } from "@/lib/types/events";
@@ -29,6 +31,7 @@ export const MOD_KEYS = {
   reports: (status: string) => ["mod", "reports", status] as const,
   duels: ["mod", "duels"] as const,
   questions: ["mod", "questions"] as const,
+  rooms: ["mod", "rooms"] as const,
   log: ["mod", "log"] as const,
   admin: ["mod", "admin"] as const,
   adminUsers: (q: string) => ["mod", "admin", "users", q] as const,
@@ -96,9 +99,20 @@ export async function actOnFlag(duelId: string, userId: string, p: ModDuelAction
     void refresh();
   }
 }
-export async function decideQuestion(id: string, approve: boolean) {
+export function usePendingRoomsServer() {
+  const { data, isLoading } = useQuery({ queryKey: MOD_KEYS.rooms, queryFn: () => apiGet<ModPendingRoom[]>("/mod/rooms"), retry: noRetry403 });
+  return { items: data ?? [], loading: isLoading };
+}
+export async function decideRoom(code: string, approve: boolean) {
   try {
-    await apiPost(`/mod/questions/${encodeURIComponent(id)}`, { action: approve ? "approve" : "reject" });
+    await apiPost(`/mod/rooms/${encodeURIComponent(code)}`, { action: approve ? "approve" : "reject" });
+  } finally {
+    void refresh();
+  }
+}
+export async function decideQuestion(id: string, approve: boolean, extra: Omit<ModQuestionDecision, "action"> = {}) {
+  try {
+    await apiPost(`/mod/questions/${encodeURIComponent(id)}`, { action: approve ? "approve" : "reject", ...extra });
   } finally {
     void refresh();
   }
@@ -149,9 +163,9 @@ export async function setUserRole(userId: string, role: PlatformRole) {
 }
 
 // ---------- reports (any signed-in user) ----------
-export async function reportServer(target: string, targetType: ReportPayload["targetType"], reason: string, context?: ReportPayload["context"]) {
+export async function reportServer(target: string, targetType: ReportPayload["targetType"], reason: string, context?: ReportPayload["context"], category?: ReportPayload["category"]) {
   try {
-    await apiPost("/reports", { targetType, targetId: target, reason, ...(context ? { context } : {}) });
+    await apiPost("/reports", { targetType, targetId: target, reason, ...(context ? { context } : {}), ...(category ? { category } : {}) });
   } catch (e) {
     // Fire-and-forget from the screens (they already said "sent"); log so it isn't silent in dev.
     console.warn("report failed", modErrorText(e));

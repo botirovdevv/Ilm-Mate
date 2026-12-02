@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Crown, Mic, MicOff, Plus, Send, Shield, UserMinus, X } from "lucide-react";
+import { Check, Crown, Flag, Mic, MicOff, Plus, Send, Shield, UserMinus, X } from "lucide-react";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { Badge, Tabs, inputCls } from "@/components/kit";
 import { ME_ID, type MockUser } from "@/lib/api";
@@ -24,9 +24,12 @@ export function SidePanel({
   hostMuted,
   onMute,
   onKick,
+  onReport,
   className,
   onClose,
 }: {
+  /** Real mode: report someone's chat message to moderators. */
+  onReport?: (m: ChatMsg) => void;
   className?: string;
   onClose?: () => void;
   members: MockUser[];
@@ -61,7 +64,7 @@ export function SidePanel({
       </div>
       {/* Panes stay mounted so drafts and goals survive tab switches. */}
       <div className={tab === "chat" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
-        <Chat members={members} messages={messages} onSend={onSend} />
+        <Chat members={members} messages={messages} onSend={onSend} onReport={onReport} />
       </div>
       <div className={tab === "members" ? "flex min-h-0 flex-1 flex-col" : "hidden"}>
         <Members members={members} hostId={hostId} coHostId={coHostId} isHost={isHost} hostMuted={hostMuted} onMute={onMute} onKick={onKick} />
@@ -73,7 +76,7 @@ export function SidePanel({
   );
 }
 
-function Chat({ members, messages, onSend }: { members: MockUser[]; messages: ChatMsg[]; onSend: (t: string) => void }) {
+function Chat({ members, messages, onSend, onReport }: { members: MockUser[]; messages: ChatMsg[]; onSend: (t: string) => void; onReport?: (m: ChatMsg) => void }) {
   const [text, setText] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -101,6 +104,11 @@ function Chat({ members, messages, onSend }: { members: MockUser[]; messages: Ch
                 {!me && <p className="text-[11.5px] font-semibold text-fg-muted">{u?.name.split(" ")[0] ?? "Mehmon"}</p>}
                 <p className="break-words">{m.text}</p>
               </div>
+              {!me && onReport && (
+                <button onClick={() => onReport(m)} aria-label="Xabar ustidan shikoyat" className="grid size-8 shrink-0 place-items-center rounded-md text-fg-faint hover:bg-subtle hover:text-bad">
+                  <Flag className="size-3.5" />
+                </button>
+              )}
             </div>
           );
         })}

@@ -508,9 +508,21 @@ export function addComment(duelId: string, questionId: string, text: string) {
 
 // ---------- Reports / moderation ----------
 /** Real mode: POST /reports (moderation queue, ./moderation-server.ts). `context: "chat"` = reported from a DM thread. */
-export function report(target: string, targetType: "question" | "user" | "room", reason: string, context?: "chat") {
-  if (USE_BACKEND) return void reportServer(target, targetType, reason, context);
-  db().set((s) => ({ reports: [{ id: uid(), reporterId: ME_ID, target, targetType, reason, at: Date.now(), status: "open" }, ...s.reports] }));
+export function report(target: string, targetType: "question" | "user" | "room" | "room_message", reason: string, context?: "chat") {
+  if (USE_BACKEND) return void reportServer(target, targetType, reason, context, reportCategory(reason));
+  db().set((s) => ({ reports: [{ id: uid(), reporterId: ME_ID, target, targetType: targetType === "room_message" ? "room" : targetType, reason, at: Date.now(), status: "open" }, ...s.reports] }));
+}
+/** Reason text → report category; child-safety categories go to the top of the moderation queue (PRD §5.4). */
+export function reportCategory(reason: string): "spam" | "harassment" | "sexual" | "selfharm" | "threat" | "cheating" | "wrong_answer" | "other" {
+  const r = reason.toLowerCase();
+  if (/qo‘rqit|tahdid/.test(r)) return "threat";
+  if (/haqorat|so‘kin|bezori|kamsit/.test(r)) return "harassment";
+  if (/odobsiz|18\+|jinsiy|shaxsiy ma’lumot|noo‘rin/.test(r)) return "sexual";
+  if (/o‘ziga zarar|o‘z joniga/.test(r)) return "selfharm";
+  if (/spam/.test(r)) return "spam";
+  if (/cheat|firibgar/.test(r)) return "cheating";
+  if (/noto‘g‘ri|tushunarsiz|imlo|takror/.test(r)) return "wrong_answer";
+  return "other";
 }
 export function useReports() {
   return useDb((s) => s.reports);

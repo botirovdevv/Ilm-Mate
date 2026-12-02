@@ -22,7 +22,9 @@ import { PressKey, pressKey } from "@/components/game/press-key";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 import { EmptyState, Modal, SubjectDot, subjectName } from "@/components/kit";
 import { cn } from "@/lib/utils";
-import { ME_ID, filterProfanity } from "@/lib/api";
+import { ME_ID, filterProfanity, report } from "@/lib/api";
+import { LIVE_AVAILABLE } from "@/lib/api/live";
+import { ReportDialog } from "@/components/kit/report-dialog";
 import { ROOM_TYPES, TODAY_ROOM_MINUTES, fmtDateTime, roomTypeMeta } from "@/lib/api/rooms";
 import {
   closeRoomServer, joinRoomServer, leaveRoomServer, memberToUser, moderateRoomServer, myServerId, roomErrorText, roomMessagesServer,
@@ -222,6 +224,7 @@ function RoomBody({
   const [panelOpen, setPanelOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [reportMsg, setReportMsg] = useState<ChatMsg | null>(null);
   const members = useMemo(() => info.members.map((m) => memberToUser(m, me)), [info.members, me]);
   const serverId = (localId: string) => (localId === ME_ID ? me ?? localId : localId);
   const isMod = info.myRole === "host" || info.myRole === "moderator";
@@ -278,7 +281,16 @@ function RoomBody({
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
-          {info.type === "quiz" ? <QuizStage members={members} subjectId={info.subjectId} isHost={isMod} hostName={hostName} /> : stage}
+          {info.approval === "pending" && (
+            <p className="mb-3 rounded-lg bg-elev px-4 py-3 text-[14px] text-fg-muted">
+              Xona moderator tekshiruvini kutmoqda. Tasdiqlanguncha ochiq ro‘yxatda ko‘rinmaydi — do‘stlaringiz kod orqali kira oladi: <b className="tabular text-fg">{info.code}</b>
+            </p>
+          )}
+          {info.type === "quiz" ? (
+            LIVE_AVAILABLE ? <LiveQuizCta isMod={isMod} hostName={hostName} /> : <QuizStage members={members} subjectId={info.subjectId} isHost={isMod} hostName={hostName} />
+          ) : (
+            stage
+          )}
         </div>
         {panelOpen && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setPanelOpen(false)} />}
         <SidePanel
@@ -296,8 +308,19 @@ function RoomBody({
           hostMuted={muted}
           onMute={(id) => (muted.has(id) ? toast("Mikrofonni faqat egasi yoqa oladi") : void act(id, "mute"))}
           onKick={(id) => void act(id, "kick")}
+          onReport={setReportMsg}
         />
       </div>
+      <ReportDialog
+        open={!!reportMsg}
+        onClose={() => setReportMsg(null)}
+        reasons={["Haqorat yoki so‘kinish", "Qo‘rqitish yoki tahdid", "Odobsiz (18+) xabar", "Shaxsiy ma’lumot so‘rash", "Spam"]}
+        onSubmit={(reason) => {
+          if (reportMsg) report(reportMsg.id, "room_message", reason);
+          setReportMsg(null);
+          toast.success("Shikoyat yuborildi. Moderator tez orada ko‘rib chiqadi");
+        }}
+      />
 
       <Modal open={moreOpen} onClose={() => setMoreOpen(false)} title={info.name} width="max-w-sm">
         <div className="space-y-4">
@@ -431,8 +454,12 @@ function MediaStage({ info, media, participants }: { info: RoomInfo; media: Room
   const speakingIds = new Set(speaking.map((p) => p.identity));
   const screen = screens.find((t): t is TrackReference => !!t.publication);
 
-  const toggle = async (what: "mic" | "cam" | "screen") => {
+  const [camAsk, setCamAsk] = useState(false);
+  const [camOk, setCamOk] = useState(false);
+  const toggle = async (what: "mic" | "cam" | "screen", confirmed = false) => {
     if (busy) return;
+    // Child safety (PRD §5.4): the camera starts off; in a public room, ask once before turning it on.
+    if (what === "cam" && !isCameraEnabled && info.visibility === "public" && !camOk && !confirmed) return setCamAsk(true);
     setBusy(true);
     try {
       if (what === "mic") await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
@@ -457,6 +484,20 @@ function MediaStage({ info, media, participants }: { info: RoomInfo; media: Room
   const connecting = state !== "connected";
   return (
     <div className="space-y-3">
+      <Modal
+        open={camAsk}
+        onClose={() => setCamAsk(false)}
+        title="Kamerani yoqasizmi?"
+        width="max-w-sm"
+        footer={
+          <>
+            <PressKey tone="ghost" onClick={() => setCamAsk(false)}>Yo‘q</PressKey>
+            <PressKey onClick={() => { setCamAsk(false); setCamOk(true); void toggle("cam", true); }}>Yoqish</PressKey>
+          </>
+        }
+      >
+        <p className="text-[14px] text-fg-muted">Bu ochiq xona: sizni notanish odamlar ham ko‘radi. Uyingiz, maktabingiz yoki shaxsiy ma’lumotlaringiz kadrga tushmasligiga e’tibor bering.</p>
+      </Modal>
       {screen && (
         <div className="relative overflow-hidden rounded-lg border border-line bg-black">
           <VideoTrack trackRef={screen} className="aspect-video w-full object-contain" />
@@ -591,3 +632,15 @@ function Tile({
   );
 }
 
+/** Quiz rooms on the real backend run the server Live Quiz (Kahoot-style): the host gets a PIN, everyone joins with it. */
+function LiveQuizCta({ isMod, hostName }: { isMod: boolean; hostName: string }) {
+  return (
+    <section className="rounded-lg bg-elev p-6 text-center">
+      <p className="text-[20px] font-bold text-fg">Jonli viktorina</p>
+      <p className="mx-auto mt-1 max-w-md text-[14px] text-fg-muted">
+        {isMod ? "O‘yin oching va PIN’ni chatga yozing — hamma bir vaqtda javob beradi, tezroq to‘g‘ri javob ko‘proq ball." : `${hostName} o‘yin ochib, PIN’ni chatga yozadi. PIN bilan qo‘shiling.`}
+      </p>
+      <Link href="/live" className={cn(pressKey({ size: "lg" }), "mt-4")}>{isMod ? "O‘yin ochish" : "PIN kiritish"}</Link>
+    </section>
+  );
+}

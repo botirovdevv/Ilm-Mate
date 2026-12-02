@@ -422,7 +422,7 @@ function Board({
         )}
       </div>
       <MathText className="text-[17px] leading-relaxed text-fg">{shown.stem}</MathText>
-      <QuestionSource id={shown.id} />
+      <QuestionSource id={shown.id} src={shown.source} />
       <ul className="mt-4 space-y-2">
         {shown.options.map((o, i) => {
           const correct = shown.correctAnswer.includes(o.id);
@@ -511,13 +511,17 @@ function Comments({ duelId, questionId, meName }: { duelId: string; questionId: 
 }
 
 /** Where the question comes from and under which licence (content strategy). */
-function QuestionSource({ id }: { id: string }) {
-  const p = questionProvenance(id);
+function QuestionSource({ id, src }: { id: string; src?: Question["source"] }) {
+  const p = questionProvenance(id, src);
   const s = CONTENT_SOURCES[p.source];
   return (
     <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-fg-muted">
       <Badge tone={s.tone}>{s.label}</Badge>
-      <span>{p.origin}</span>
+      {p.url ? (
+        <a href={p.url} target="_blank" rel="noopener noreferrer nofollow" className="underline decoration-dotted">{p.origin}</a>
+      ) : (
+        <span>{p.origin}</span>
+      )}
       <span className="text-fg-faint">· Litsenziya: {p.license}</span>
     </p>
   );

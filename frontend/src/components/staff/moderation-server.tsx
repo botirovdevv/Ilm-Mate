@@ -18,7 +18,7 @@ import { Mod } from "@/lib/api/moderation";
 import type { IntegrityReason, ModFlaggedDuel, ModLogEntry, ModPendingQuestion, ModReportItem, ModUserRef, ReportTargetType } from "@/lib/types/events";
 import { cn } from "@/lib/utils";
 
-type Tab = "reports" | "queue" | "duels" | "log";
+type Tab = "reports" | "queue" | "rooms" | "duels" | "log";
 
 export function ServerModeration() {
   const { summary, denied } = Mod.useModSummaryServer();
@@ -36,6 +36,11 @@ export function ServerModeration() {
   return (
     <div className="mx-auto max-w-[900px] space-y-4">
       <h1 className="text-[22px] font-bold text-fg">Moderatsiya</h1>
+      {!!summary?.urgent && (
+        <button onClick={() => setTab("reports")} className="flex w-full items-center gap-2 rounded-lg bg-bad px-4 py-3 text-left text-[15px] font-bold text-white">
+          <TriangleAlert className="size-5 shrink-0" /> {summary.urgent} ta shoshilinch shikoyat (bolalar xavfsizligi) — birinchi ko‘rib chiqing
+        </button>
+      )}
       <section className="rounded-lg bg-elev">
         <Tabs
           className="px-4"
@@ -44,12 +49,14 @@ export function ServerModeration() {
           options={[
             { value: "reports", label: "Shikoyatlar", count: summary?.reports },
             { value: "queue", label: "Savollar", count: summary?.pending },
+            { value: "rooms", label: "Xonalar", count: summary?.rooms },
             { value: "duels", label: "Duellar", count: summary?.flagged },
             { value: "log", label: "Jurnal" },
           ]}
         />
         {tab === "reports" && <Reports />}
         {tab === "queue" && <Queue />}
+        {tab === "rooms" && <PendingRooms />}
         {tab === "duels" && <Duels />}
         {tab === "log" && <Log />}
       </section>
@@ -84,7 +91,7 @@ function Actions({ onOk, onNo, okLabel, noLabel }: { onOk: () => void; onNo: () 
   );
 }
 
-const TARGET: Record<ReportTargetType, string> = { question: "Savol", user: "Foydalanuvchi", room: "Room", message: "Xabar", post: "Post", comment: "Izoh" };
+const TARGET: Record<ReportTargetType, string> = { question: "Savol", user: "Foydalanuvchi", room: "Room", message: "Xabar", room_message: "Xona chati", post: "Post", comment: "Izoh" };
 const STATUS: Record<ModReportItem["status"], { label: string; tone: "opp" | "ok" | "neutral" }> = {
   open: { label: "Ochiq", tone: "opp" },
   resolved: { label: "Hal qilindi", tone: "ok" },
@@ -141,12 +148,14 @@ function ReportRow({ r }: { r: ModReportItem }) {
           )}
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 truncate text-[15px] font-semibold text-fg">
+              {r.severity === "high" && <Badge tone="bad">Shoshilinch</Badge>}
               <span className="truncate">{reason}</span>
               {r.count > 1 && <Badge tone="bad">×{r.count}</Badge>}
             </span>
             <span className="block truncate text-[12.5px] text-fg-muted">
               {TARGET[r.targetType]}
               {r.user ? ` · @${r.user.username}` : ""} · {timeAgo(r.lastAt)}
+              {r.status === "open" && Date.now() - r.firstAt > 24 * 3600_000 && <span className="font-semibold text-bad"> · 24 soatdan ortiq kutmoqda</span>}
             </span>
           </span>
           <ChevronDown className={cn("size-4 shrink-0 text-fg-muted transition-transform", open && "rotate-180")} />
@@ -245,6 +254,7 @@ function ReportRow({ r }: { r: ModReportItem }) {
   );
 }
 
+const ORIGIN: Record<string, string> = { community: "Hamjamiyat", verified: "O‘qituvchi", ai: "AI" };
 const SOURCE: Record<string, string> = { teacher: "Teacher", ai: "AI", notebook: "Notebook", platform: "Platforma" };
 
 function Queue() {
@@ -270,7 +280,7 @@ function PendingRow({ p }: { p: ModPendingQuestion }) {
           <span className="min-w-0 flex-1">
             <MathText className="block truncate text-[15px] text-fg">{p.stem}</MathText>
             <span className="block truncate text-[12.5px] text-fg-muted">
-              {SOURCE[p.source] ?? p.source} · {p.topic} · {p.author ? p.author.name.split(" ")[0] : "AI"} · {timeAgo(p.at)}
+              {ORIGIN[p.origin] ?? SOURCE[p.source] ?? p.source} · {p.topic} · {p.author ? `@${p.author.username}` : "AI"} · {timeAgo(p.at)}
             </span>
           </span>
         </button>
@@ -278,19 +288,55 @@ function PendingRow({ p }: { p: ModPendingQuestion }) {
           okLabel="Tasdiqlash"
           noLabel="Rad etish"
           onOk={() => run(() => Mod.decideQuestion(p.id, true), "Tasdiqlandi")}
-          onNo={() => run(() => Mod.decideQuestion(p.id, false), "Rad etildi")}
+          onNo={() => {
+            const note = window.prompt("Rad etish sababi (muallifga yuboriladi):", "Javob noto‘g‘ri yoki savol tushunarsiz")?.trim();
+            if (note === undefined) return;
+            void run(() => Mod.decideQuestion(p.id, false, note ? { note } : {}), "Rad etildi");
+          }}
         />
       </div>
       {open && (
-        <ul className="mx-4 mb-3 space-y-0.5 rounded-md bg-black/20 px-3 py-2.5 text-[13px]">
-          {p.options.map((o) => (
-            <li key={o.id} className={cn("flex gap-1.5", p.correctAnswer.includes(o.id) ? "font-semibold text-ok" : "text-fg-muted")}>
-              <span className="uppercase">{o.id})</span> <MathText>{o.text}</MathText>
-            </li>
-          ))}
-        </ul>
+        <div className="mx-4 mb-3 space-y-2 rounded-md bg-black/20 px-3 py-2.5 text-[13px]">
+          <MathText className="text-[14px] text-fg">{p.stem}</MathText>
+          <ul className="space-y-0.5">
+            {p.options.map((o) => (
+              <li key={o.id} className={cn("flex gap-1.5", p.correctAnswer.includes(o.id) ? "font-semibold text-ok" : "text-fg-muted")}>
+                <span className="uppercase">{o.id})</span> <MathText>{o.text}</MathText>
+              </li>
+            ))}
+          </ul>
+          {p.explanation && <MathText className="text-fg-muted">{p.explanation}</MathText>}
+          <p className="text-fg-faint">
+            Litsenziya: <b className="text-fg-muted">{p.license}</b>
+            {p.sourceName && <> · Manba: {p.sourceUrl ? <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="underline">{p.sourceName}</a> : p.sourceName}</>}
+          </p>
+        </div>
       )}
     </li>
+  );
+}
+
+function PendingRooms() {
+  const { items, loading } = Mod.usePendingRoomsServer();
+  if (loading) return <Empty text="Yuklanmoqda…" />;
+  if (items.length === 0) return <Empty text="Tasdiqlanishi kerak bo‘lgan xona yo‘q." />;
+  return (
+    <ul className="py-1">
+      {items.map((r) => (
+        <li key={r.code} className="flex items-center gap-3 px-4 py-2.5">
+          <Link href={`/rooms/${r.code}`} className="flex min-h-11 min-w-0 flex-1 items-center gap-3">
+            <SubjectDot subjectId={r.subjectId} className="size-2.5" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold text-fg">{r.name}</span>
+              <span className="block truncate text-[12.5px] text-fg-muted">
+                {subjectName(r.subjectId)}{r.topic ? ` · ${r.topic}` : ""} · @{r.host.username} · {timeAgo(r.createdAt)}
+              </span>
+            </span>
+          </Link>
+          <Actions okLabel="Tasdiqlash" noLabel="Rad etish" onOk={() => run(() => Mod.decideRoom(r.code, true), "Xona tasdiqlandi")} onNo={() => run(() => Mod.decideRoom(r.code, false), "Xona ro‘yxatga qo‘yilmadi")} />
+        </li>
+      ))}
+    </ul>
   );
 }
 

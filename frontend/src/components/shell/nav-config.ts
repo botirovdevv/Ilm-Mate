@@ -1,5 +1,7 @@
 import {
   BarChart3,
+  FilePlus,
+  Radio,
   Bell,
   BookMarked,
   Bot,
@@ -58,12 +60,13 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/play",
     icon: Swords,
     color: "#e8a33d",
-    match: ["/play", "/duel", "/daily-duels", "/tournaments", "/t/", "/leaderboard", "/league"],
+    match: ["/play", "/duel", "/daily-duels", "/live", "/tournaments", "/t/", "/leaderboard", "/league"],
     groups: [
       [
         { key: "play-online", label: "Duel o‘ynash", href: "/play", icon: Swords, color: "#e8a33d" },
         { key: "play-bot", label: "Bot bilan o‘ynash", href: "/duel/live?subject=math&mode=blitz&rated=0&bot=1", icon: Bot, color: "#6aa6ff" },
         { key: "daily", label: "Kunlik duellar", href: "/daily-duels", icon: CalendarClock, color: "#7fb04a", badge: 2 },
+        { key: "live", label: "Jonli viktorina", href: "/live", icon: Radio, color: "#d8433b" },
       ],
       [
         { key: "leaderboard", label: "Reyting jadvali", href: "/leaderboard", icon: BarChart3, color: "#5b8def" },
@@ -95,12 +98,13 @@ export const NAV_SECTIONS: NavSection[] = [
     href: "/learn",
     icon: GraduationCap,
     color: "#4b9bea",
-    match: ["/learn", "/notebooks", "/progress"],
+    match: ["/learn", "/notebooks", "/progress", "/questions"],
     groups: [
       [
         { key: "subjects", label: "Fanlar va mavzular", href: "/learn", icon: Library, color: "#4b9bea" },
         { key: "notebooks", label: "AI Notebook", href: "/notebooks", icon: NotebookPen, color: "#7fb04a" },
         { key: "progress", label: "O‘sish va reja", href: "/progress", icon: BarChart3, color: "#c58af9" },
+        { key: "questions", label: "Savol qo‘shish", href: "/questions/new", icon: FilePlus, color: "#f2c14e" },
       ],
     ],
   },

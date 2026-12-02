@@ -39,6 +39,8 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   if (!user) return <EmptyState title="Foydalanuvchi topilmadi" action={<Link href="/leaderboard" className={pressKey({ tone: "primary" })}>Reyting jadvali</Link>} />;
 
   const isMe = !!user.isMe;
+  // Privacy (server): a profile hidden from me shows only the header card.
+  const locked = !isMe && !!user.privateProfile;
   const rel = friends.find((f) => f.userId === user.id);
   const myFriends = friends.filter((f) => f.status === "accepted");
   const duels = isMe ? history : history.filter((d) => d.opponent.id === user.id);
@@ -93,7 +95,13 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         />
       </section>
 
-      {tab === "overview" && (
+      {locked && (
+        <p className="rounded-lg bg-elev px-4 py-10 text-center text-[15px] text-fg-muted">
+          Bu foydalanuvchi profilini yopgan. Reyting va duellar faqat {user.username} ruxsat berganlarga ko‘rinadi.
+        </p>
+      )}
+      {!isMe && user.ratingsHidden && <p className="rounded-lg bg-elev px-4 py-3 text-[14px] text-fg-muted">Foydalanuvchi reytingini yashirgan.</p>}
+      {!locked && tab === "overview" && (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -138,9 +146,9 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         </div>
       )}
 
-      {tab === "games" && <GamesList duels={duels} />}
+      {!locked && tab === "games" && <GamesList duels={duels} />}
 
-      {tab === "stats" && (
+      {!locked && tab === "stats" && (
         <div className="space-y-5">
           <StatGrid className="grid-cols-2 sm:grid-cols-4">
             <StatCell label="Duellar" value={total} />
@@ -159,7 +167,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         </div>
       )}
 
-      {tab === "friends" && (
+      {!locked && tab === "friends" && (
         <ul className="rounded-lg bg-elev">
           {(isMe ? myFriends : myFriends.slice(0, 6)).map(({ user: u }) => (
             <li key={u.id}>
@@ -173,7 +181,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         </ul>
       )}
 
-      {tab === "awards" && (
+      {!locked && tab === "awards" && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {profileBadges(user).map((b) => (
             <div key={b.id} title={b.description} className={cn("rounded-lg bg-elev p-4 text-center", !b.earnedAt && "opacity-35 grayscale")}>
@@ -188,7 +196,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         </div>
       )}
 
-      {tab === "clubs" && (
+      {!locked && tab === "clubs" && (
         <ul className="rounded-lg bg-elev">
           {clubs.map((c) => (
             <li key={c.slug}>
@@ -212,7 +220,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
       <ReportDialog
         open={reportOpen}
         onClose={() => setReportOpen(false)}
-        reasons={["Haqorat", "Firibgarlik (cheat)", "Noo‘rin profil", "Spam"]}
+        reasons={["Haqorat", "Qo‘rqitish yoki tahdid", "Noo‘rin profil", "Firibgarlik (cheat)", "Spam"]}
         onSubmit={(reason) => { report(user.id, "user", reason); setReportOpen(false); toast.success("Yuborildi"); }}
       />
     </div>
