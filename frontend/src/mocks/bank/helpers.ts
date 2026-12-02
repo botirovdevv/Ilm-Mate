@@ -58,6 +58,7 @@ export const SRC = {
   english: { origin: "verified", license: "Ilm-Mate", sourceName: "CEFR (Council of Europe) A2–C1 deskriptorlari asosida, Milliy sertifikat formatida (Ilm-Mate tuzgan)", sourceUrl: "https://www.coe.int/en/web/common-european-framework-reference-languages" },
   sat: { origin: "verified", license: "Ilm-Mate", sourceName: "Digital SAT spetsifikatsiyasi asosida original savollar (Ilm-Mate tuzgan; College Board savollari emas)", sourceUrl: "https://satsuite.collegeboard.org/sat/whats-on-the-test" },
   milliy: { origin: "verified", license: "Ilm-Mate", sourceName: "Milliy sertifikat test spetsifikatsiyasi formatida (Ilm-Mate tuzgan)", sourceUrl: "https://uzbmb.uz" },
+  dtm: { origin: "verified", license: "Ilm-Mate", sourceName: "BMBA (DTM) abituriyent testi formatida original savollar (Ilm-Mate tuzgan)", sourceUrl: "https://uzbmb.uz" },
 } satisfies Record<string, QuestionSource>;
 
 /** History facts checked against Wikipedia (CC BY-SA 4.0). */

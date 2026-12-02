@@ -1,149 +1,161 @@
 "use client";
 
 import { useState } from "react";
-import { BookmarkPlus, Clock, FileText, TrendingUp, X } from "lucide-react";
+import { BookmarkPlus, Check, FileText, Award, X } from "lucide-react";
 import { toast } from "sonner";
-import { Link } from "@/i18n/navigation";
-import { PressKey, pressKey } from "@/components/game/press-key";
-import { QuizRunner, type QuizAnswer } from "@/components/game/quiz-runner";
-import { Modal, SubjectDot } from "@/components/kit";
+import { PressKey } from "@/components/game/press-key";
+import { MathText } from "@/components/game/math-text";
+import { Dropdown, SubjectDot } from "@/components/kit";
 import { addMistakes } from "@/lib/api";
-import { mockExamQuestions, predictDtm, subjectOfQuestion } from "@/lib/api/learn";
-import { DTM_SUBJECTS, SUBJECT_TREE } from "@/mocks/db/content";
-
-const DTM_TREE = SUBJECT_TREE.filter((s) => DTM_SUBJECTS.includes(s.id));
-import type { Question } from "@/lib/types/domain";
+import {
+  buildDtmExam, buildMilliyExam, correctAnswerText, credit, DTM_MAX, DTM_SPECIALTY, examSubjectName, givenAnswerText,
+  MILLIY_SCALE, MILLIY_SUBJECTS, milliyMinutes, scoreExam, type Exam, type ExamAnswers,
+} from "@/lib/api/exam";
 import { cn } from "@/lib/utils";
-import { masteryTextCls } from "./mastery";
 import { Card } from "./keys";
+import { ExamRunner } from "./exam-runner";
 
+type Run = { exam: Exam; answers?: ExamAnswers; ms?: number };
+
+/** Mock exams in the real formats: DTM (90 questions, 189 points) and Milliy sertifikat (45 tasks, grade). */
 export function PracticeMock() {
-  const [run, setRun] = useState<{ questions: Question[]; key: number; startedAt: number } | null>(null);
-  const [result, setResult] = useState<{ answers: QuizAnswer[]; ms: number } | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [quit, setQuit] = useState(false);
+  const [run, setRun] = useState<Run | null>(null);
+  const [first, setFirst] = useState("math");
+  const [second, setSecond] = useState("physics");
+  const [milliy, setMilliy] = useState("math");
 
-  const start = () => {
-    setResult(null);
-    setSaved(false);
-    setRun((r) => ({ questions: mockExamQuestions(), key: (r?.key ?? 0) + 1, startedAt: Date.now() }));
-  };
+  if (run && !run.answers)
+    return <ExamRunner exam={run.exam} onQuit={() => setRun(null)} onFinish={(answers, ms) => setRun((r) => (r ? { ...r, answers, ms } : r))} />;
+  if (run?.answers) return <ExamResultView run={run as Required<Run>} onRetry={() => setRun(null)} />;
 
-  if (run && !result)
-    return (
-      <Card>
-        <div className="mb-4 flex items-center justify-between">
-          <p className="inline-flex items-center gap-1.5 text-[14px] font-bold text-fg"><Clock className="size-4" /> 20:00</p>
-          <button onClick={() => setQuit(true)} className="grid size-11 place-items-center rounded-md text-fg-muted hover:bg-hover" aria-label="Imtihonni to‘xtatish">
-            <X className="size-5" />
-          </button>
-        </div>
-        <QuizRunner
-          key={run.key}
-          questions={run.questions}
-          feedback={false}
-          totalSeconds={1200}
-          onFinish={(answers) => setResult({ answers, ms: Date.now() - run.startedAt })}
-        />
-        <Modal
-          open={quit}
-          onClose={() => setQuit(false)}
-          title="To‘xtatasizmi?"
-          footer={
-            <>
-              <PressKey tone="plain" onClick={() => setQuit(false)}>Davom etish</PressKey>
-              <PressKey tone="danger" onClick={() => { setQuit(false); setRun(null); }}>To‘xtatish</PressKey>
-            </>
-          }
-        >
-          <p className="text-[14px] text-fg-muted">Natija saqlanmaydi.</p>
-        </Modal>
-      </Card>
-    );
-
-  if (run && result) {
-    const { answers } = result;
-    const per: Record<string, { correct: number; total: number; time: number }> = {};
-    for (const s of SUBJECT_TREE) per[s.id] = { correct: 0, total: 0, time: 0 };
-    for (const a of answers) {
-      const sid = subjectOfQuestion(a.question.id);
-      per[sid].total += 1;
-      per[sid].time += a.timeMs;
-      if (a.correct) per[sid].correct += 1;
-    }
-    const correct = answers.filter((a) => a.correct).length;
-    const ball = predictDtm(per);
-    const weak = [...new Set(answers.filter((a) => !a.correct).map((a) => a.question.topic))].slice(0, 6);
-    const wrong = answers.filter((a) => !a.correct).map((a) => a.question.id);
-    const mins = Math.floor(result.ms / 60000), secs = Math.floor((result.ms % 60000) / 1000);
-
-    return (
-      <div className="space-y-4">
-        <Card className="text-center">
-          <p className="text-[14px] font-semibold text-fg-muted">Taxminiy DTM bali</p>
-          <p className="tabular text-[56px] font-bold leading-tight text-brand-text">{ball}</p>
-          <p className="tabular text-[15px] font-semibold text-fg-muted">
-            {correct} / {answers.length} · {mins}:{String(secs).padStart(2, "0")}
-          </p>
-        </Card>
-
-        <section className="overflow-hidden rounded-lg bg-elev">
-          <ul>
-            {DTM_TREE.map((s) => {
-              const p = per[s.id];
-              const pct = p.total ? Math.round((p.correct / p.total) * 100) : 0;
-              return (
-                <li key={s.id} className="flex items-center gap-3 px-4 py-3">
-                  <SubjectDot subjectId={s.id} />
-                  <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{s.name}</span>
-                  <span className="tabular text-[14px] text-fg-muted">{p.correct}/{p.total}</span>
-                  <span className={cn("tabular w-12 text-right text-[15px] font-bold", masteryTextCls(pct || 1))}>{pct}%</span>
-                </li>
-              );
-            })}
-          </ul>
-          {weak.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 border-t border-line p-4">
-              {weak.map((t) => (
-                <span key={t} className="inline-flex h-8 items-center rounded-md bg-bad-tint px-2.5 text-[13px] font-semibold text-bad">{t}</span>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <PressKey size="xl" block className="h-16 text-[20px]" onClick={start}>Qayta topshirish</PressKey>
-        <div className="grid grid-cols-2 gap-2">
-          <PressKey
-            tone="plain"
-            size="lg"
-            disabled={!wrong.length || saved}
-            onClick={() => {
-              addMistakes(wrong, "test");
-              setSaved(true);
-              toast.success(`${wrong.length} ta savol daftarga qo‘shildi`);
-            }}
-          >
-            <BookmarkPlus /> {saved ? "Qo‘shildi" : "Daftarga"}
-          </PressKey>
-          <Link href="/progress" className={pressKey({ tone: "plain", size: "lg" })}><TrendingUp /> O‘sish</Link>
-        </div>
-      </div>
-    );
-  }
+  const opts = (ids: string[]) => ids.map((id) => ({ value: id, label: examSubjectName(id) }));
+  const selectCls = "relative flex h-12 w-full items-center justify-between gap-2 rounded-md bg-key px-4 text-[15px] font-bold text-fg shadow-[0_3px_0_var(--key-lip)]";
 
   return (
-    <Card className="space-y-5 text-center">
-      <FileText className="mx-auto mt-4 size-16 text-info" />
-      <div>
-        <p className="text-[20px] font-bold text-fg">DTM formati</p>
-        <p className="tabular mt-1 text-[15px] font-semibold text-fg-muted">20 savol · 20 daqiqa</p>
+    <div className="space-y-4">
+      <Card className="space-y-4">
+        <div className="flex items-center gap-3">
+          <FileText className="size-10 shrink-0 text-info" />
+          <div>
+            <p className="text-[20px] font-bold text-fg">DTM</p>
+            <p className="tabular text-[14px] font-semibold text-fg-muted">90 savol · 3 soat · {DTM_MAX} ball</p>
+          </div>
+        </div>
+        <p className="text-[13.5px] text-fg-muted">Majburiy: ona tili, matematika, O‘zbekiston tarixi (10 tadan, 1,1 ball). Mutaxassislik: 1-fan 30 × 3,1, 2-fan 30 × 2,1.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="space-y-1 text-[12.5px] font-semibold text-fg-muted">
+            1-fan
+            <Dropdown value={first} onChange={(v) => { setFirst(v); if (v === second) setSecond(DTM_SPECIALTY.find((s) => s !== v)!); }} ariaLabel="1-fan" options={opts(DTM_SPECIALTY)} className={selectCls} />
+          </label>
+          <label className="space-y-1 text-[12.5px] font-semibold text-fg-muted">
+            2-fan
+            <Dropdown value={second} onChange={setSecond} ariaLabel="2-fan" options={opts(DTM_SPECIALTY.filter((s) => s !== first))} className={selectCls} />
+          </label>
+        </div>
+        <PressKey size="xl" block className="h-14 text-[18px]" onClick={() => setRun({ exam: buildDtmExam(first, second) })}>DTM testini boshlash</PressKey>
+      </Card>
+
+      <Card className="space-y-4">
+        <div className="flex items-center gap-3">
+          <Award className="size-10 shrink-0 text-opp" />
+          <div>
+            <p className="text-[20px] font-bold text-fg">Milliy sertifikat</p>
+            <p className="tabular text-[14px] font-semibold text-fg-muted">45 topshiriq · {milliyMinutes(milliy)} daqiqa · {MILLIY_SCALE} ball</p>
+          </div>
+        </div>
+        <p className="text-[13.5px] text-fg-muted">
+          {milliy === "math"
+            ? "1–32 yopiq test, 33–35 moslashtirish, 36–45 ochiq javob (a va b bandlar). Natija A+ … C daraja bilan."
+            : "45 ta yopiq test. Bu fan bo‘yicha rasmiy bo‘limlar tafsiloti e’lon qilinmagan — format taxminiy."}
+        </p>
+        <Dropdown value={milliy} onChange={setMilliy} ariaLabel="Fan" options={opts(MILLIY_SUBJECTS)} className={selectCls} />
+        <PressKey size="xl" block className="h-14 text-[18px]" onClick={() => setRun({ exam: buildMilliyExam(milliy) })}>Imtihonni boshlash</PressKey>
+      </Card>
+      <p className="px-1 text-[12.5px] text-fg-faint">Savollar Ilm-Mate tomonidan rasmiy format asosida tuzilgan; rasmiy imtihon savollari emas.</p>
+    </div>
+  );
+}
+
+function ExamResultView({ run, onRetry }: { run: Required<Run>; onRetry: () => void }) {
+  const { exam, answers, ms } = run;
+  const res = scoreExam(exam, answers);
+  const [saved, setSaved] = useState(false);
+  const [review, setReview] = useState(false);
+  const all = exam.blocks.flatMap((b) => b.questions);
+  const wrongMcq = all.filter((q) => q.type === "mcq" && credit(q, answers[q.id]) < 1).map((q) => q.id);
+  const mins = Math.floor(ms / 60000);
+
+  return (
+    <div className="space-y-4">
+      <Card className="text-center">
+        <p className="text-[14px] font-semibold text-fg-muted">{exam.title}</p>
+        {exam.kind === "dtm" ? (
+          <>
+            <p className="tabular text-[56px] font-bold leading-tight text-brand-text">{res.points}</p>
+            <p className="tabular text-[15px] font-semibold text-fg-muted">{DTM_MAX} balldan · {res.correct}/{res.total} to‘g‘ri · {mins} daqiqa</p>
+          </>
+        ) : (
+          <>
+            <p className="tabular text-[56px] font-bold leading-tight text-brand-text">{res.scaled}</p>
+            <p className="mb-2 tabular text-[15px] font-semibold text-fg-muted">{MILLIY_SCALE} balldan (taxminiy) · {res.correct}/{res.total} · {mins} daqiqa</p>
+            <span className={cn("inline-flex h-9 items-center rounded-md px-3 text-[16px] font-bold", res.grade === "—" ? "bg-bad-tint text-bad" : "bg-brand-tint text-brand-text")}>
+              {res.grade === "—" ? "Sertifikat berilmaydi (46 dan kam)" : `Daraja: ${res.grade}`}
+            </span>
+          </>
+        )}
+      </Card>
+
+      <section className="overflow-hidden rounded-lg bg-elev">
+        <ul className="divide-y divide-line">
+          {res.blocks.map((b) => (
+            <li key={b.block.id} className="flex items-center gap-3 px-4 py-3">
+              <SubjectDot subjectId={b.block.subjectId} />
+              <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{b.block.title}</span>
+              <span className="tabular text-[13px] text-fg-muted">{b.correct}/{b.block.questions.length}</span>
+              <span className="tabular w-20 text-right text-[14px] font-bold text-fg">{b.points}/{b.maxPoints}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <PressKey size="xl" block className="h-14 text-[18px]" onClick={onRetry}>Yangi imtihon</PressKey>
+      <div className="grid grid-cols-2 gap-2">
+        <PressKey tone="plain" size="lg" onClick={() => setReview((v) => !v)}>{review ? "Yopish" : "Javoblarni ko‘rish"}</PressKey>
+        <PressKey
+          tone="plain"
+          size="lg"
+          disabled={!wrongMcq.length || saved}
+          onClick={() => {
+            addMistakes(wrongMcq, "test");
+            setSaved(true);
+            toast.success(`${wrongMcq.length} ta savol daftarga qo‘shildi`);
+          }}
+        >
+          <BookmarkPlus /> {saved ? "Qo‘shildi" : "Daftarga"}
+        </PressKey>
       </div>
-      <div className="flex justify-center gap-3">
-        {DTM_TREE.map((s) => (
-          <span key={s.id} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-fg-muted"><SubjectDot subjectId={s.id} />{s.short}</span>
-        ))}
-      </div>
-      <PressKey size="xl" block className="h-16 text-[20px]" onClick={start}>Boshlash</PressKey>
-    </Card>
+
+      {review && (
+        <ol className="space-y-2">
+          {all.map((q, k) => {
+            const c = credit(q, answers[q.id]);
+            return (
+              <li key={q.id} className="space-y-2 rounded-lg bg-elev p-4">
+                <div className="flex items-center gap-2">
+                  <span className={cn("grid size-6 place-items-center rounded", c === 1 ? "bg-ok text-white" : c > 0 ? "bg-opp text-white" : "bg-bad text-white")}>
+                    {c === 1 ? <Check className="size-3.5" strokeWidth={3} /> : <X className="size-3.5" strokeWidth={3} />}
+                  </span>
+                  <span className="tabular text-[13px] font-bold text-fg-muted">{k + 1}-savol</span>
+                </div>
+                <MathText className="text-[15px] text-fg">{q.stem}</MathText>
+                <MathText className="text-[13.5px] text-fg-muted">{`**Sizning javob:** ${givenAnswerText(q, answers[q.id])}`}</MathText>
+                <MathText className="text-[13.5px] text-ok">{`**To‘g‘ri javob:** ${correctAnswerText(q)}`}</MathText>
+                <MathText className="text-[13.5px] text-fg-muted">{q.explanation}</MathText>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
   );
 }

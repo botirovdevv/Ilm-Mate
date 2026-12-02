@@ -2,6 +2,9 @@
 import type { Question } from "@/lib/types/domain";
 import { ENGLISH_BANK } from "../bank/english";
 import { GEOGRAPHY_BANK } from "../bank/geography";
+import { BIOLOGY_DTM, CHEMISTRY_DTM } from "../bank/extra-stem";
+import { GEOGRAPHY_DTM } from "../bank/extra-hum";
+import { ENGLISH_DTM, SAT_DTM } from "../bank/extra-lang";
 import { CHEMISTRY_BANK } from "../bank/chemistry";
 import { BIOLOGY_BANK } from "../bank/biology";
 import { SAT_BANK } from "../bank/sat";
@@ -69,11 +72,11 @@ export const SUBJECT_TREE: SubjectNode[] = [
       { id: "world", name: "Jahon tarixi (Milliy sertifikat)", topics: [t("world", "Jahon tarixi", MILLIY_HISTORY.length, 0)] },
     ],
   },
-  fromBank("english", "Ingliz tili", "ENG", "#ef6f6c", ENGLISH_BANK),
-  fromBank("geography", "Geografiya", "GEO", "#3fb8a9", GEOGRAPHY_BANK),
-  fromBank("chemistry", "Kimyo", "KIM", "#f2c14e", CHEMISTRY_BANK),
-  fromBank("biology", "Biologiya", "BIO", "#8bc34a", BIOLOGY_BANK),
-  fromBank("sat", "SAT", "SAT", "#5c8dff", SAT_BANK),
+  fromBank("english", "Ingliz tili", "ENG", "#ef6f6c", [...ENGLISH_BANK, ...ENGLISH_DTM]),
+  fromBank("geography", "Geografiya", "GEO", "#3fb8a9", [...GEOGRAPHY_BANK, ...GEOGRAPHY_DTM]),
+  fromBank("chemistry", "Kimyo", "KIM", "#f2c14e", [...CHEMISTRY_BANK, ...CHEMISTRY_DTM]),
+  fromBank("biology", "Biologiya", "BIO", "#8bc34a", [...BIOLOGY_BANK, ...BIOLOGY_DTM]),
+  fromBank("sat", "SAT", "SAT", "#5c8dff", [...SAT_BANK, ...SAT_DTM]),
 ];
 
 export const TRACKS: Track[] = [
@@ -84,8 +87,6 @@ export const TRACKS: Track[] = [
   { id: "olympiad", name: "Olimpiadalar", description: "Fan olimpiadalariga tayyorlov", subjects: ["math", "physics"] },
 ];
 
-/** The four subjects of the DTM-format mock exam (its score formula only knows these). */
-export const DTM_SUBJECTS = ["math", "physics", "uzlang", "history"];
 
 export const subjectById = (id: string) => SUBJECT_TREE.find((s) => s.id === id) ?? SUBJECT_TREE[0];
 export const allTopics = (subjectId: string) => subjectById(subjectId).sections.flatMap((s) => s.topics.map((tp) => ({ ...tp, section: s.name })));
