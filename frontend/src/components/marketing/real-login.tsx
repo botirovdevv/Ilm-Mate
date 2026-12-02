@@ -7,7 +7,7 @@ import { getPathname, Link, useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
 import { Field, Input } from "@/components/kit";
 import { useSession } from "@/lib/stores/session-store";
-import { Divider } from "./auth-shell";
+import { Divider, GoogleIcon } from "./auth-shell";
 import { EmailAuthForm } from "./email-auth";
 import {
   ApiError,
@@ -89,7 +89,7 @@ function Heading({ title, desc }: { title: string; desc: string }) {
 }
 
 const Terms = () => (
-  <p className="text-[12px] leading-relaxed text-fg-faint">
+  <p className="mt-5 text-center text-[12.5px] leading-relaxed text-m-muted [&_a]:text-m-ink">
     Davom etish orqali foydalanish shartlari va <Link href="/privacy" className="underline">maxfiylik siyosatiga</Link> rozilik bildirasiz. 13 yoshdan kichiklar uchun ota-ona roziligi talab qilinadi.
   </p>
 );
@@ -161,9 +161,11 @@ export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
       .then(() => banned && setError("Hisobingiz moderator tomonidan bloklangan."));
   }, []);
 
-  const showGoogle = !!GOOGLE_CLIENT_ID && !!providers?.google;
-  const showTelegram = !!TELEGRAM_BOT && !!providers?.telegram;
-  const showPhone = !!providers?.phone;
+  // Product decision: sign-in is email + password or Google only (Telegram / phone stay in the backend, not offered).
+  const [googleFailed, setGoogleFailed] = useState(false);
+  const showGoogle = !!GOOGLE_CLIENT_ID && !!providers?.google && !googleFailed;
+  const showTelegram: boolean = false; // was: !!TELEGRAM_BOT && !!providers?.telegram
+  const showPhone: boolean = false; // was: !!providers?.phone
   const showEmail = !!providers?.email;
   const showDev = DEV_LOGIN && !!providers?.dev;
 
@@ -208,13 +210,19 @@ export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
         client_id: GOOGLE_CLIENT_ID,
         callback: ({ credential }) => void runRef.current(async () => finishRef.current(await loginWith("google", { credential }))),
       });
-      window.google.accounts.id.renderButton(el, { theme: "outline", size: "large", text: "continue_with", shape: "rectangular", width: el.clientWidth || 320, locale: "uz" });
+      window.google.accounts.id.renderButton(el, { theme: "outline", size: "large", text: "continue_with", shape: "pill", width: Math.min(400, Math.max(200, el.clientWidth || 320)), locale: "uz", logo_alignment: "center" });
     };
     if (window.google) render();
     else {
       const s = loadScript("https://accounts.google.com/gsi/client");
       s.onload = render;
+      s.onerror = () => setGoogleFailed(true);
     }
+    // The button never appeared (script blocked, origin not allowed for this client id): drop it instead of leaving a gap.
+    const t = window.setTimeout(() => {
+      if (!el.querySelector("iframe, div[role=button]")) setGoogleFailed(true);
+    }, 6000);
+    return () => window.clearTimeout(t);
   }, [showGoogle, step]);
 
   // Telegram Login Widget (the bot's domain must be set with BotFather /setdomain).
@@ -290,10 +298,20 @@ export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
     );
 
   const none = !showGoogle && !showTelegram && !showPhone && !showEmail && !showDev;
+  const anyProvider = showGoogle || showTelegram || showPhone;
   return (
     <>
-      <div className="space-y-2">
-        {showGoogle && <div ref={googleEl} className="flex min-h-11 justify-center" aria-label="Google orqali" />}
+      <div className={anyProvider || none ? "space-y-2" : "hidden"}>
+        {showGoogle && (
+          // Our Uzbek pill (Google's button has no Uzbek); Google's own button sits on top, almost transparent,
+          // so the click still goes to Google Identity Services.
+          <div className="relative h-14">
+            <div aria-hidden className="pointer-events-none flex h-14 w-full items-center justify-center gap-3 rounded-full border border-m-line-strong bg-m-card text-[16px] font-semibold text-m-ink">
+              <span className="size-5"><GoogleIcon /></span> Google orqali davom etish
+            </div>
+            <div ref={googleEl} aria-label="Google orqali davom etish" className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-full opacity-[0.01] [&>div]:!w-full [&_iframe]:!w-full" />
+          </div>
+        )}
         {showTelegram && <div ref={telegramEl} className="flex min-h-11 justify-center" aria-label="Telegram orqali" />}
         {showPhone && (
           <PressKey tone="plain" size="lg" block onClick={() => setStep("phone")}>
@@ -304,7 +322,7 @@ export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
       </div>
       {showEmail && (
         <div>
-          {(showGoogle || showTelegram || showPhone) && <Divider />}
+          {anyProvider && <Divider />}
           <EmailAuthForm mode={mode} onSession={finish} />
         </div>
       )}
