@@ -46,7 +46,11 @@ Last updated: 2026-12-02. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 5. ~~Anti-cheat signals~~ — done (see "Anti-cheat" below). Follow-ups: ~~a moderator view listing `duel_players.suspicious = true`~~ (done: /mod → Duellar), tuning thresholds on real data, and acting on repeat flags (e.g. exclude from leaderboard).
 6. ~~Daily (async) duels~~ — done 2026-12-02 (see "Daily duels" below). Rematch and friend links are done too.
 
-## Deployment (live since 2026-12-02): https://ilmmate.usm0n.uz
+## Deployment (live since 2026-12-02): https://ilm-mate-app.vercel.app
+- **Main frontend: Vercel** (since 2026-12-02), project `ilm-mate-app` on the owner's Hobby account, not connected to Git. Deploy: `cd frontend && vercel deploy --prod` (owner's login). The `NEXT_PUBLIC_*` values are Vercel production env vars and still point to the API at `https://ilmmate.usm0n.uz`.
+- **Backend, Socket.IO, DB, LiveKit stay on the VM** (below). The old frontend at https://ilmmate.usm0n.uz still runs there too. A frontend change needs both the Vercel deploy and the VM redeploy.
+- Server `backend/.env`: `CORS_ORIGIN=https://ilm-mate-app.vercel.app,https://ilmmate.usm0n.uz`, `APP_URL=https://ilm-mate-app.vercel.app` (email links). This replaces the older values mentioned further down.
+- **Login on the new domain**: Google (JS origin added to "Ilm-Mate Web"), Telegram (`/setdomain` for `Ilm_Mate_bot`) and email all accept it. The Google app is still in Testing: only listed test users can sign in.
 - **Server**: Oracle Cloud VM `usm0n` (Ubuntu, arm64), `ssh usm0n`. Repo cloned (public HTTPS, no key needed) at `/srv/ilm-mate`. Node 24 (NodeSource) + pnpm 12 via corepack.
 - **Routing**: no Nginx. The server's existing remotely-managed Cloudflare Tunnel (`usm0n`, configured in the Cloudflare dashboard → Networking → Tunnels → Routes) has two routes for `ilmmate.usm0n.uz`, in this order:
   1. path `^/(api|socket\.io)(/|$)` → `http://127.0.0.1:4010` (backend; WebSockets pass through the tunnel)

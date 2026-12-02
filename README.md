@@ -15,7 +15,7 @@ backend/    Node.js + TypeScript · Express (REST /api) · Socket.IO · PostgreS
 
 ## Ikkala serverni lokal ishga tushirish
 
-Talab: Node 20+, pnpm, PostgreSQL.
+Talab: Node 20+, pnpm, PostgreSQL 16 + pgvector (macOS: `brew install postgresql@16 pgvector`), bo‘sh `ilm_mate` bazasi (`createdb ilm_mate`).
 
 ```bash
 # 1) Backend — http://localhost:4000
