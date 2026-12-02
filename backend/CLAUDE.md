@@ -22,6 +22,8 @@ pnpm db:seed                # questions + demo users + bots (idempotent)
 pnpm dev                    # http://localhost:4000  (REST: /api, Socket.IO on the same port)
 pnpm typecheck
 pnpm smoke                  # e2e: two users play a full duel over Socket.IO (server must be running)
+pnpm smoke:pace             # e2e: players at different speeds — the faster one gets opponent null (not "wrong"),
+                            #   the slower one's verdict + score arrive later in opponent.answered (needs DATABASE_URL to read answer keys)
 pnpm test:auth              # Telegram hash unit checks + (server up) phone OTP / onboarding / Telegram e2e
 pnpm test:email             # e2e: email sign-up → emailed link (dev outbox) → verify → login, wrong password, unverified, resend,
                             #   forgot/reset, change password, link to an existing account, rate limits

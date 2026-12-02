@@ -285,15 +285,21 @@ export class Duel {
     ps.answers.push(r);
 
     const other = (1 - seat) as Seat;
-    const oppRes = this.players[other].answers.find((x) => x.questionId === q.id) ?? { answer: null, isCorrect: false, timeMs: 0, confident: false, points: 0 };
+    // Seats move at their own pace: the opponent may not have reached this question yet.
+    // Then their result is null here and reaches this seat later through `opponent.answered`.
+    const found = this.players[other].answers.find((x) => x.questionId === q.id);
+    const oppRes = found ? { answer: found.answer, isCorrect: found.isCorrect, timeMs: found.timeMs, confident: found.confident, points: found.points } : null;
+    const { questionId: _q, ...mine } = r;
+    void _q;
     this.emitTo(seat, "question.result", {
       index: st.idx,
       correctAnswer: q.correctAnswer,
-      me: r,
+      me: mine,
       opponent: oppRes,
       score: { me: ps.score, opponent: this.players[other].score },
     });
-    this.emitTo(other, "opponent.answered", { index: st.idx });
+    // Tell the other seat how this seat did (right/wrong and score, never the picked option).
+    this.emitTo(other, "opponent.answered", { index: st.idx, isCorrect, score: ps.score });
     st.timer = setTimeout(() => this.advance(seat), 1100);
   }
 

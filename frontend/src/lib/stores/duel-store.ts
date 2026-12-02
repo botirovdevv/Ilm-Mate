@@ -6,6 +6,7 @@ import type { PlayerSummary, PublicQuestion } from "@/lib/types/domain";
 import type {
   DuelEndPayload,
   MatchFoundPayload,
+  OpponentAnsweredPayload,
   QuestionResultPayload,
   ReactionCode,
 } from "@/lib/types/events";
@@ -41,7 +42,7 @@ export interface DuelState {
   select: (id: string) => void;
   toggleConfident: () => void;
   markSubmitted: () => void;
-  onOpponentAnswered: () => void;
+  onOpponentAnswered: (p: OpponentAnsweredPayload) => void;
   onResult: (r: QuestionResultPayload) => void;
   onReaction: (from: "me" | "opponent", code: ReactionCode) => void;
   onEnd: (e: DuelEndPayload) => void;
@@ -104,14 +105,32 @@ const duelState: StateCreator<DuelState> = (set) => ({
       submitted: true,
       confidenceLeft: s.confident ? s.confidenceLeft - 1 : s.confidenceLeft,
     })),
-  onOpponentAnswered: () => set({ opponentAnswered: true }),
+  onOpponentAnswered: (p) =>
+    set((s) => {
+      const patch: Partial<DuelState> = {};
+      // The "answered" tick belongs to the question on my screen only.
+      if (p.index === s.index) patch.opponentAnswered = true;
+      if (p.isCorrect !== undefined) {
+        const op = [...s.pips.opponent];
+        op[p.index] = p.isCorrect ? "correct" : "wrong";
+        patch.pips = { me: s.pips.me, opponent: op };
+      }
+      if (p.score !== undefined) patch.score = { me: s.score.me, opponent: p.score };
+      return patch;
+    }),
   onResult: (r) =>
     set((s) => {
       const me = [...s.pips.me];
-      const op = [...s.pips.opponent];
       me[r.index] = r.me.isCorrect ? "correct" : "wrong";
-      op[r.index] = r.opponent.isCorrect ? "correct" : "wrong";
-      return { phase: "reveal", lastResult: r, score: r.score, pips: { me, opponent: op } };
+      // Opponent not there yet: keep their pip as is (it fills in from `opponent.answered`).
+      const op = [...s.pips.opponent];
+      if (r.opponent) op[r.index] = r.opponent.isCorrect ? "correct" : "wrong";
+      return {
+        phase: "reveal",
+        lastResult: r,
+        score: { me: r.score.me, opponent: Math.max(r.score.opponent, s.score.opponent) },
+        pips: { me, opponent: op },
+      };
     }),
   onReaction: (from, code) => set({ reaction: { from, code, at: Date.now() } }),
   onEnd: (e) => set({ phase: "ended", end: e }),
