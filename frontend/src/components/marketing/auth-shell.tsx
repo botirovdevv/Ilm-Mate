@@ -57,7 +57,7 @@ export function AuthShell({
           </div>
         </header>
 
-        <main className="mx-auto grid w-full max-w-5xl flex-1 items-start gap-16 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[440px_1fr]">
+        <main className="mx-auto grid w-full max-w-5xl flex-1 items-start gap-12 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-[minmax(0,460px)_1fr] lg:gap-16">
           <div>
             <h1 className="m-display m-fade-up text-[34px] font-bold leading-[1.05] text-m-ink sm:text-[42px]">{title}</h1>
             <p className="m-fade-up mt-3 text-[17px] text-m-muted" style={{ animationDelay: "80ms" }}>
@@ -77,40 +77,45 @@ export function AuthShell({
   );
 }
 
-/** Desktop-only companion visual: what waits after sign-in. */
+/** Desktop-only companion visual: what waits after sign-in. One tidy column, aligned with the form card. */
 function AuthSide() {
   return (
-    <div className="relative hidden h-[520px] lg:block" aria-hidden>
-      <div className="m-drift absolute left-6 top-10 w-72 rounded-3xl bg-m-card p-5 shadow-m-lg" style={{ animationDelay: "-1s" }}>
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 rounded-full bg-m-accent-tint px-2.5 py-1 text-[12px] font-bold text-m-accent-text">
-            <Swords className="size-3.5" /> Blitz · Matematika
-          </span>
-          <span className="rounded-full border border-m-line px-2 py-0.5 text-[11px] font-semibold text-m-muted">Namuna</span>
+    <div className="hidden lg:block" aria-hidden>
+      <div className="mx-auto mt-[118px] flex max-w-[360px] flex-col gap-4">
+        <div className="m-drift rounded-3xl bg-m-card p-5 shadow-m-lg" style={{ animationDelay: "-1s" }}>
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 rounded-full bg-m-accent-tint px-2.5 py-1 text-[12px] font-bold text-m-accent-text">
+              <Swords className="size-3.5" /> Blitz · Matematika
+            </span>
+            <span className="rounded-full border border-m-line px-2 py-0.5 text-[11px] font-semibold text-m-muted">Namuna</span>
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {[
+              ["Siz", "4", true],
+              ["Madina", "3", false],
+            ].map(([n, s, me]) => (
+              <div key={n as string} className={cn("rounded-2xl p-3", me ? "bg-m-accent-tint" : "bg-m-sunk")}>
+                <p className="text-[12px] text-m-muted">{n}</p>
+                <p className="tabular m-display text-[30px] font-bold leading-tight text-m-ink">{s}</p>
+              </div>
+            ))}
+          </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {[
-            ["Siz", "4", true],
-            ["Madina", "3", false],
-          ].map(([n, s, me]) => (
-            <div key={n as string} className={cn("rounded-xl p-3", me ? "bg-m-accent-tint" : "bg-m-sunk")}>
-              <p className="text-[12px] text-m-muted">{n}</p>
-              <p className="tabular m-display text-[30px] font-bold text-m-ink">{s}</p>
-            </div>
-          ))}
+
+        <div className="m-drift ml-10 rounded-3xl bg-m-card p-5 shadow-m-lg" style={{ animationDelay: "-3s" }}>
+          <div className="flex items-baseline justify-between">
+            <p className="text-[13px] text-m-muted">Reyting</p>
+            <span className="text-[13px] font-bold text-m-accent-text">+14</span>
+          </div>
+          <p className="tabular m-display mt-1 text-[40px] font-bold leading-none text-m-ink">1400</p>
+          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-m-line">
+            <div className="h-full w-[70%] rounded-full bg-m-accent" />
+          </div>
         </div>
-      </div>
-      <div className="m-drift absolute right-0 top-56 w-64 rounded-3xl bg-m-card p-5 shadow-m-lg" style={{ animationDelay: "-3s" }}>
-        <p className="text-[13px] text-m-muted">Reyting</p>
-        <p className="tabular m-display text-[40px] font-bold leading-none text-m-ink">
-          1400 <span className="align-middle text-[14px] font-bold text-m-accent-text">+14</span>
-        </p>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-m-line">
-          <div className="h-full w-[70%] rounded-full bg-m-accent" />
+
+        <div className="m-drift flex items-center gap-2 self-start rounded-full border border-m-line bg-m-card px-4 py-2.5 text-[14px] font-semibold text-m-ink shadow-m" style={{ animationDelay: "-2s" }}>
+          <span className="size-2 rounded-full bg-m-accent" /> Duel Review tayyor
         </div>
-      </div>
-      <div className="m-drift absolute right-10 top-[25.5rem] flex items-center gap-2 rounded-full border border-m-line bg-m-card px-4 py-2.5 text-[14px] font-semibold text-m-ink shadow-m" style={{ animationDelay: "-2s" }}>
-        <span className="size-2 rounded-full bg-m-accent" /> Duel Review tayyor
       </div>
     </div>
   );
