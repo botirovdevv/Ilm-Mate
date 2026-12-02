@@ -17,6 +17,11 @@ export const rooms = pgTable(
     /** public = listed for everyone; private = only members see it in the list, others join with the code. */
     visibility: text("visibility", { enum: ["public", "private"] }).notNull().default("public"),
     capacity: integer("capacity").notNull().default(10),
+    /**
+     * Open-room moderation (PRD §5.4): a public room made by a minor (or an unknown age) waits for a moderator
+     * (`pending`) before it is listed; until then it works like a private room (join with the code).
+     */
+    approval: text("approval", { enum: ["approved", "pending", "rejected"] }).notNull().default("approved"),
     hostId: uuid("host_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     /** Optional start time: before it only host/moderators get a media token. */
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }),

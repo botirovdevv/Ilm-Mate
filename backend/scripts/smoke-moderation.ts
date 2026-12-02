@@ -285,6 +285,7 @@ async function main() {
   // ---------------------------------------------------------------- 7. class tournament
   console.log("7. class tournament");
   const t = await user("teach");
+  await t.api.patch("/me", { birthYear: 1990 });
   await t.api.post("/teacher/enable");
   const cls = (await t.api.post("/classes", { name: `Sinf ${RUN}`, subjectId: "math" })).body;
   check((await b.api.post("/classes/join", { code: cls.code })).status === 200, "b joins the teacher's class");

@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
+import { isMinor, privacyOf } from "../social/privacy.js";
 
 export type DbUser = typeof schema.users.$inferSelect;
 export type IdentityKind = "telegramId" | "googleSub" | "phone";
@@ -21,10 +22,26 @@ export class AuthError extends Error {
   }
 }
 
-/** Fields safe to show to other users (no phone / email / identity ids). */
-export function publicUser(u: DbUser) {
-  const { telegramId: _t, googleSub: _g, phone: _p, email: _e, ...rest } = u;
-  return rest;
+/**
+ * Fields safe to show to other users. Never: phone / email / identity ids, and — because many users are
+ * 13–17 (PRD §5.4) — never birth year, school, last-seen time or privacy settings either.
+ * `withLastSeen` is only for friends (presence in friend lists / chat).
+ */
+export function publicUser(u: DbUser, opts: { withLastSeen?: boolean } = {}) {
+  return {
+    id: u.id,
+    username: u.username,
+    name: u.name,
+    avatarColor: u.avatarColor,
+    region: u.region,
+    role: u.role,
+    xp: u.xp,
+    streak: u.streak,
+    leagueTier: u.leagueTier,
+    usernameSet: u.usernameSet,
+    createdAt: u.createdAt,
+    ...(opts.withLastSeen ? { lastSeen: u.lastSeen } : {}),
+  };
 }
 
 /**
@@ -33,7 +50,11 @@ export function publicUser(u: DbUser) {
  */
 export function selfUser(u: DbUser, loginEmail: string | null = null) {
   return {
-    ...publicUser(u),
+    ...publicUser(u, { withLastSeen: true }),
+    school: u.school,
+    birthYear: u.birthYear,
+    minor: isMinor(u),
+    privacy: privacyOf(u),
     needsUsername: !u.usernameSet,
     linked: { telegram: !!u.telegramId, google: !!u.googleSub, phone: u.phone ? maskPhone(u.phone) : null, email: loginEmail ? maskEmail(loginEmail) : null },
   };

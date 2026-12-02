@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 User=ubuntu
 WorkingDirectory=/srv/ilm-mate/backend
+Environment=NODE_ENV=production
 EnvironmentFile=/srv/ilm-mate/backend/.env
 ExecStart=/usr/bin/node dist/index.js
 Restart=always

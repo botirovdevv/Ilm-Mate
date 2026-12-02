@@ -441,6 +441,7 @@ export async function makeQuiz(nb: NotebookRow, count: number, level?: Difficult
           explanation: g.explanation ?? "",
           difficultyRating: { easy: 1000, medium: 1200, hard: 1450 }[level ?? "medium"],
           avgTimeSec: 45,
+          source: { origin: "ai", license: "Shaxsiy foydalanish", sourceName: nb.title },
         } satisfies Question;
       });
     } catch (e) {

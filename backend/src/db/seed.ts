@@ -1,7 +1,7 @@
 // Seeds subjects' questions, demo users, bots and their ratings. Idempotent: safe to re-run.
 import { sql } from "drizzle-orm";
 import { db, pool, schema } from "./index.js";
-import { ALL_QUESTIONS } from "./questions-data.js";
+import { QUESTIONS_BY_SUBJECT } from "./questions-data.js";
 import { toFull } from "../realtime/data.js";
 
 const SUBJECTS = ["math", "physics", "uzlang", "history"];
@@ -33,8 +33,8 @@ const BOTS = [
 
 async function main() {
   // Questions
-  for (const q of ALL_QUESTIONS) {
-    const subjectId = q.id.startsWith("m") ? "math" : q.id.startsWith("p") ? "physics" : q.id.startsWith("u") ? "uzlang" : "history";
+  for (const [subjectId, list] of Object.entries(QUESTIONS_BY_SUBJECT)) for (const q of list) {
+    const src = { origin: q.source?.origin ?? "verified", license: q.source?.license ?? "Ilm-Mate", sourceName: q.source?.sourceName ?? null, sourceUrl: q.source?.sourceUrl ?? null };
     await db
       .insert(schema.questions)
       .values({
@@ -50,10 +50,11 @@ async function main() {
         difficultyRating: q.difficultyRating,
         difficultyLabel: q.difficultyLabel,
         avgTimeSec: q.avgTimeSec,
+        ...src,
       })
       .onConflictDoUpdate({
         target: schema.questions.id,
-        set: { stem: q.stem, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, topic: q.topic },
+        set: { stem: q.stem, options: q.options, correctAnswer: q.correctAnswer, explanation: q.explanation, topic: q.topic, distractorNotes: q.distractorNotes ?? null, difficultyRating: q.difficultyRating, difficultyLabel: q.difficultyLabel, ...src },
       });
   }
 

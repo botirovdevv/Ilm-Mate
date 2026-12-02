@@ -1,4 +1,4 @@
-// Auth: short-lived JWT carrying the user id. Dev login creates users on the fly.
+// Auth: JWT (14 days) carrying the user id. Dev login creates users on the fly.
 // Issued by every login method in routes/auth.ts (dev-login, Telegram, Google, phone OTP; PRD §2.2).
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
@@ -11,7 +11,7 @@ export interface AuthUser {
 }
 
 export function signToken(user: AuthUser) {
-  return jwt.sign({ sub: user.id, username: user.username }, config.JWT_SECRET, { expiresIn: "30d" });
+  return jwt.sign({ sub: user.id, username: user.username }, config.JWT_SECRET, { expiresIn: "14d" });
 }
 
 export function verifyToken(token: string): AuthUser | null {

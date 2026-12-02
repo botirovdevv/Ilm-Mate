@@ -21,6 +21,8 @@ import {
   unreadNotifications,
 } from "../social/notifications.js";
 import { wrap } from "./wrap.js";
+import { canChallenge, canMessage, canSendFriendRequest } from "../social/privacy.js";
+import { rateLimit } from "../lib/rate-limit.js";
 
 export const social = Router();
 const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
@@ -36,11 +38,11 @@ async function resolveUser(peer: string) {
 }
 
 /** Public user + compact ratings (no history) — what friend rows, conversation peers and suggestions show. */
-export async function userCards(users: DbUser[]) {
+export async function userCards(users: DbUser[], opts: { withLastSeen?: boolean } = {}) {
   if (!users.length) return [];
   const rows = await db.select().from(schema.ratings).where(inArray(schema.ratings.userId, users.map((u) => u.id)));
   return users.map((u) => ({
-    ...publicUser(u),
+    ...publicUser(u, opts),
     ratings: rows
       .filter((r) => r.userId === u.id)
       .map((r) => ({
@@ -59,10 +61,10 @@ export async function userCards(users: DbUser[]) {
   }));
 }
 
-async function cardsById(ids: string[]) {
+async function cardsById(ids: string[], opts: { withLastSeen?: boolean } = {}) {
   const unique = [...new Set(ids)];
   const users = unique.length ? await db.select().from(schema.users).where(inArray(schema.users.id, unique)) : [];
-  return new Map((await userCards(users)).map((c) => [c.id, c]));
+  return new Map((await userCards(users, opts)).map((c) => [c.id, c]));
 }
 
 const between = (a: string, b: string) => or(and(eq(F.requesterId, a), eq(F.addresseeId, b)), and(eq(F.requesterId, b), eq(F.addresseeId, a)));
@@ -102,6 +104,8 @@ social.get(
     const visible = rows.filter((r) => !(r.status === "blocked" && r.requesterId !== myId));
     const ids = visible.map((r) => (r.requesterId === myId ? r.addresseeId : r.requesterId));
     const cards = await cardsById(ids);
+    const friendCards = await cardsById(visible.filter((r) => r.status === "accepted").map((r) => (r.requesterId === myId ? r.addresseeId : r.requesterId)), { withLastSeen: true });
+    for (const [id, c] of friendCards) cards.set(id, c);
     const h2h = ids.length
       ? await db.execute<{ other: string; w: number; l: number; d: number }>(sql`
           select o.user_id as other,
@@ -155,6 +159,7 @@ social.get(
 social.post(
   "/friends/:peer",
   authRequired,
+  rateLimit(30, 60 * 60_000, "friend.request"),
   wrap(async (req, res) => {
     const myId = req.user!.id;
     const other = await resolveUser(String(req.params.peer));
@@ -169,6 +174,8 @@ social.post(
       await notifyFriendAccepted(other.id, self);
       return res.json({ ok: true, status: "accepted" });
     }
+    // Their privacy setting decides who may ask (everyone / friends of friends / nobody).
+    if (!(await canSendFriendRequest(myId, other))) return res.status(403).json({ error: "requests_closed" });
     const [row] = await db.insert(F).values({ requesterId: myId, addresseeId: other.id }).onConflictDoNothing().returning();
     if (row) await notifyFriendRequest(other.id, self);
     res.json({ ok: true, status: "outgoing" });
@@ -253,7 +260,7 @@ social.get(
     const other = await resolveUser(String(req.params.peer));
     if (!other) return res.status(404).json({ error: "not_found" });
     const page = await history(req.user!.id, other.id, q);
-    const [peer] = await userCards([other]);
+    const [peer] = await userCards([other], { withLastSeen: await areFriends(req.user!.id, other.id) });
     res.json({ ...page, peer });
   }),
 );
@@ -281,7 +288,9 @@ social.post(
     const body = sendBody.parse({ kind: "text", ...req.body });
     const other = await resolveUser(String(req.params.peer));
     if (!other || other.id === myId) return res.status(404).json({ error: "not_found" });
-    if (!(await areFriends(myId, other.id))) return res.status(403).json({ error: "not_friends" });
+    // Friends only — except adults who opted in to messages from strangers (never minors: PRD §5.4).
+    if (!(await canMessage(await me(myId), other))) return res.status(403).json({ error: "not_friends" });
+    if (body.kind === "duel_invite" && !(await canChallenge(myId, other))) return res.status(403).json({ error: "challenges_closed" });
     if (tooFast(myId)) return res.status(429).json({ error: "too_many_requests" });
 
     if (body.kind === "text") return res.status(201).json(await sendMessage(myId, other.id, { kind: "text", text: body.text }));

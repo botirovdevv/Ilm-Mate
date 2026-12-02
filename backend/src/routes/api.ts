@@ -7,7 +7,9 @@ import { authOptional, authRequired } from "../auth.js";
 import { auth } from "./auth.js";
 import { friendIds, social } from "./social.js";
 import { wrap } from "./wrap.js";
-import { publicUser, selfUser } from "../login/accounts.js";
+import { AuthError, publicUser, selfUser, setUsername } from "../login/accounts.js";
+import { canViewProfile, isMinor, PrivacySchema, privacyOf } from "../social/privacy.js";
+import { rateLimit } from "../lib/rate-limit.js";
 import { emailLoginOf } from "../login/email-auth.js";
 import { aiEnabled, explainAnswer, generateQuiz } from "../ai/openai.js";
 import { toFull } from "../realtime/data.js";
@@ -24,6 +26,7 @@ import { tierName, weeklyXp } from "../leagues/leagues.js";
 import { weekOf } from "../leagues/week.js";
 import { createReport, ModError } from "../moderation/moderation.js";
 import { moderationRouter } from "./moderation.js";
+import { questionsRouter } from "./questions.js";
 import { badgesOf } from "../badges/badges.js";
 
 export const api = Router();
@@ -37,9 +40,12 @@ api.get("/health", (_req, res) => res.json({ ok: true, ai: aiEnabled() }));
 api.use("/auth", auth);
 
 // ---------- Users & ratings ----------
-async function profile(userId: string, self = false) {
+async function profile(userId: string, self = false, hideRatings = false) {
   const user = await db.query.users.findFirst({ where: eq(schema.users.id, userId) });
   if (!user) return null;
+  if (!self && hideRatings) {
+    return { ...publicUser(user), weeklyXp: 0, leagueName: tierName(user.leagueTier), badges: await badgesOf(userId), ratings: [], ratingsHidden: true };
+  }
   const rows = await db.select().from(schema.ratings).where(eq(schema.ratings.userId, userId));
   const history = await db
     .select({ subjectId: schema.ratingHistory.subjectId, mode: schema.ratingHistory.mode, rating: schema.ratingHistory.rating })
@@ -72,12 +78,80 @@ api.get(
   }),
 );
 
+/** Edit my profile: name, username, region, school, birth year (birth year drives the minor protections). */
+api.patch(
+  "/me",
+  authRequired,
+  rateLimit(20, 60_000, "me.patch"),
+  wrap(async (req, res) => {
+    const year = new Date().getFullYear();
+    const body = z
+      .object({
+        name: z.string().trim().min(1).max(40).optional(),
+        username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.]{3,20}$/).optional(),
+        region: z.string().trim().max(40).nullable().optional(),
+        school: z.string().trim().max(60).nullable().optional(),
+        birthYear: z.number().int().min(year - 100).max(year - 6).nullable().optional(),
+      })
+      .strict()
+      .parse(req.body);
+    const me = await db.query.users.findFirst({ where: eq(schema.users.id, req.user!.id) });
+    if (!me) return res.status(404).json({ error: "not_found" });
+    // Once set, a birth year can't make a minor an adult (it would unlock stranger messages): only staff can fix it.
+    if (body.birthYear !== undefined && me.birthYear && body.birthYear !== me.birthYear) {
+      return res.status(403).json({ error: "birth_year_locked" });
+    }
+    if (body.username && body.username !== me.username) {
+      try {
+        await setUsername(me.id, body.username);
+      } catch (e) {
+        if (e instanceof AuthError) return res.status(e.status).json({ error: e.code });
+        throw e;
+      }
+    }
+    const { username: _u, ...rest } = body;
+    if (Object.keys(rest).length) await db.update(schema.users).set(rest).where(eq(schema.users.id, me.id));
+    res.json(await profile(me.id, true));
+  }),
+);
+
+api.get(
+  "/me/privacy",
+  authRequired,
+  wrap(async (req, res) => {
+    const me = await db.query.users.findFirst({ where: eq(schema.users.id, req.user!.id) });
+    if (!me) return res.status(404).json({ error: "not_found" });
+    res.json({ ...privacyOf(me), minor: isMinor(me) });
+  }),
+);
+
+api.patch(
+  "/me/privacy",
+  authRequired,
+  rateLimit(60, 60_000, "privacy"),
+  wrap(async (req, res) => {
+    const patch = PrivacySchema.partial().strict().parse(req.body);
+    const me = await db.query.users.findFirst({ where: eq(schema.users.id, req.user!.id) });
+    if (!me) return res.status(404).json({ error: "not_found" });
+    if (patch.dmStrangers && isMinor(me)) return res.status(403).json({ error: "minor_locked" });
+    const next = { ...privacyOf(me), ...patch };
+    await db.update(schema.users).set({ privacy: next }).where(eq(schema.users.id, me.id));
+    res.json({ ...next, minor: isMinor(me) });
+  }),
+);
+
+/** Someone's profile. Respects their privacy: a hidden profile returns only the public card (`private: true`). */
 api.get(
   "/users/:username",
+  authOptional,
   wrap(async (req, res) => {
     const u = await db.query.users.findFirst({ where: eq(schema.users.username, String(req.params.username).toLowerCase()) });
     if (!u) return res.status(404).json({ error: "not_found" });
-    res.json(await profile(u.id));
+    const self = req.user?.id === u.id;
+    if (!(await canViewProfile(req.user?.id, u))) {
+      return res.json({ ...publicUser(u), xp: 0, streak: 0, weeklyXp: 0, leagueName: tierName(u.leagueTier), badges: [], ratings: [], private: true });
+    }
+    res.json(await profile(u.id, self, !privacyOf(u).showRating));
   }),
 );
 
@@ -147,10 +221,12 @@ api.get(
 /** Recent finished duels of a user (newest first), compact rows for lists. */
 api.get(
   "/users/:username/duels",
+  authOptional,
   wrap(async (req, res) => {
     const u = await db.query.users.findFirst({ where: eq(schema.users.username, String(req.params.username).toLowerCase()) });
     if (!u) return res.status(404).json({ error: "not_found" });
-    const limit = Math.min(50, Number(req.query.limit ?? 20));
+    if (!(await canViewProfile(req.user?.id, u))) return res.json([]);
+    const { limit } = z.object({ limit: z.coerce.number().int().min(1).max(50).catch(20).default(20) }).parse(req.query);
     const mine = await db
       .select({ duelId: schema.duelPlayers.duelId })
       .from(schema.duelPlayers)
@@ -169,9 +245,9 @@ api.get(
   authOptional,
   wrap(async (req, res) => {
     const q = z
-      .object({ subject: z.enum(SUBJECTS).default("math"), mode: z.enum(["bullet", "blitz", "rapid", "daily"]).default("blitz"), scope: z.enum(["all", "region", "friends", "weekly"]).default("all"), region: z.string().optional(), limit: z.coerce.number().max(100).default(50) })
+      .object({ subject: z.enum(SUBJECTS).default("math"), mode: z.enum(["bullet", "blitz", "rapid", "daily"]).default("blitz"), scope: z.enum(["all", "region", "friends", "weekly"]).default("all"), region: z.string().optional(), limit: z.coerce.number().int().min(1).max(100).default(50) })
       .parse(req.query);
-    const conds = [eq(schema.ratings.subjectId, q.subject), eq(schema.ratings.mode, q.mode), sql`${schema.ratings.rd} <= ${PROVISIONAL_RD}`, sql`${schema.users.role} <> 'bot'`];
+    const conds = [eq(schema.ratings.subjectId, q.subject), eq(schema.ratings.mode, q.mode), sql`${schema.ratings.rd} <= ${PROVISIONAL_RD}`, sql`${schema.users.role} <> 'bot'`, sql`coalesce((${schema.users.privacy}->>'showRating')::boolean, true)`];
     if (q.scope === "region" && q.region) conds.push(eq(schema.users.region, q.region));
     if (q.scope === "friends" && req.user) {
       const f = await friendIds(req.user.id);
@@ -206,6 +282,7 @@ api.use(social);
 api.get(
   "/duels/:id/comments",
   wrap(async (req, res) => {
+    if (!z.string().uuid().safeParse(String(req.params.id)).success) return res.json([]);
     const rows = await db
       .select({ id: schema.reviewComments.id, questionId: schema.reviewComments.questionId, text: schema.reviewComments.text, createdAt: schema.reviewComments.createdAt, username: schema.users.username })
       .from(schema.reviewComments)
@@ -219,9 +296,15 @@ api.get(
 api.post(
   "/duels/:id/comments",
   authRequired,
+  rateLimit(10, 60_000, "comments"),
   wrap(async (req, res) => {
-    const body = z.object({ questionId: z.string(), text: z.string().min(1).max(1000) }).parse(req.body);
-    const [row] = await db.insert(schema.reviewComments).values({ duelId: String(req.params.id), questionId: body.questionId, userId: req.user!.id, text: body.text }).returning();
+    const duelId = String(req.params.id);
+    if (!z.string().uuid().safeParse(duelId).success) return res.status(404).json({ error: "not_found" });
+    const body = z.object({ questionId: z.string().min(1).max(100), text: z.string().trim().min(1).max(1000) }).parse(req.body);
+    // The question must belong to this duel (no comments on arbitrary ids).
+    const inDuel = await db.query.duelQuestions.findFirst({ where: and(eq(schema.duelQuestions.duelId, duelId), eq(schema.duelQuestions.questionId, body.questionId)) });
+    if (!inDuel) return res.status(404).json({ error: "not_found" });
+    const [row] = await db.insert(schema.reviewComments).values({ duelId, questionId: body.questionId, userId: req.user!.id, text: body.text }).returning();
     res.json(row);
   }),
 );
@@ -229,12 +312,14 @@ api.post(
 api.post(
   "/reports",
   authRequired,
+  rateLimit(30, 60 * 60_000, "reports"),
   wrap(async (req, res) => {
     const body = z
       .object({
-        targetType: z.enum(["question", "user", "room", "message", "post", "comment"]),
+        targetType: z.enum(["question", "user", "room", "message", "room_message", "post", "comment"]),
         targetId: z.string().min(1).max(100),
         reason: z.string().trim().min(2).max(200),
+        category: z.enum(["spam", "harassment", "sexual", "selfharm", "threat", "cheating", "wrong_answer", "other"]).optional(),
         context: z.literal("chat").optional(),
       })
       .parse(req.body);
@@ -252,7 +337,8 @@ api.post(
 // ---------- AI ----------
 api.post(
   "/ai/explain",
-  authOptional,
+  authRequired,
+  rateLimit(20, 60_000, "ai"),
   wrap(async (req, res) => {
     const body = z.object({ questionId: z.string(), picked: z.string().nullable() }).parse(req.body);
     const q = await db.query.questions.findFirst({ where: eq(schema.questions.id, body.questionId) });
@@ -264,7 +350,8 @@ api.post(
 /** Notebook test generation. With AI: from source text; without: picks bank questions of the subject. */
 api.post(
   "/ai/quiz",
-  authOptional,
+  authRequired,
+  rateLimit(5, 60_000, "ai.quiz"),
   wrap(async (req, res) => {
     const body = z.object({ subjectId: z.enum(SUBJECTS), count: z.number().int().min(3).max(20).default(10), sourceText: z.string().max(50000).optional() }).parse(req.body);
     const generated = await generateQuiz(body.sourceText ?? "", body.count, body.subjectId);
@@ -283,6 +370,7 @@ api.post(
 api.post(
   "/challenges",
   authRequired,
+  rateLimit(30, 60_000, "challenges"),
   wrap(async (req, res) => {
     const body = z.object({ subjectId: z.enum(SUBJECTS), mode: z.enum(["bullet", "blitz", "rapid"]), rated: z.boolean().default(false) }).parse(req.body);
     const row = await createChallenge(req.user!.id, body.subjectId, body.mode, body.rated);
@@ -331,5 +419,7 @@ api.use("/livekit/webhook", livekitWebhook);
 api.use(teacherRouter);
 // ---------- Tournaments (arena / swiss / knockout): routes/tournaments.ts, src/tournaments/ ----------
 api.use("/tournaments", tournamentsRouter);
+// ---------- Community questions (PRD §5.5): routes/questions.ts ----------
+api.use("/questions", questionsRouter);
 // ---------- Moderation queue (/mod, moderator + admin) and admin panel (/admin): routes/moderation.ts, src/moderation/ ----------
 api.use(moderationRouter);

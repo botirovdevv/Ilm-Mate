@@ -2,7 +2,7 @@
 // Real-time contract — PRD §9.3. Channel `duel:<id>`.
 // This file is the single source of truth agreed with the backend.
 
-import type { DifficultyLabel, DuelMode, PlayerSummary, PublicQuestion, Question } from "./domain.js";
+import type { DifficultyLabel, DuelMode, PlayerSummary, PublicQuestion, Question, QuestionOrigin } from "./domain.js";
 
 export interface QueueJoinPayload {
   subjectId: string;
@@ -608,6 +608,8 @@ export interface RoomInfo {
   subjectId: string;
   topic: string | null;
   visibility: RoomVisibility;
+  /** Public rooms by minors wait for a moderator (`pending`) before they are listed; `rejected` = stays unlisted. */
+  approval: "approved" | "pending" | "rejected";
   capacity: number;
   /** Epoch ms or null. */
   scheduledAt: number | null;
@@ -1120,14 +1122,18 @@ export interface ClientToServerEvents {
 
 /** `users.role`. moderator / admin see the moderation queue; only admin changes roles. */
 export type PlatformRole = "student" | "teacher" | "moderator" | "admin";
-export type ReportTargetType = "question" | "user" | "room" | "message" | "post" | "comment";
+export type ReportTargetType = "question" | "user" | "room" | "message" | "room_message" | "post" | "comment";
+/** Why it is reported. harassment / sexual / selfharm / threat are child-safety categories → `severity: "high"` (top of the queue). */
+export type ReportCategory = "spam" | "harassment" | "sexual" | "selfharm" | "threat" | "cheating" | "wrong_answer" | "other";
+export type ReportSeverity = "high" | "normal";
 export type ReportStatus = "open" | "resolved" | "rejected";
 
-/** POST /reports. `targetId`: question id, user id / username, room code / id, message / post / comment id. */
+/** POST /reports. `targetId`: question id, user id / username, room code / id, message / room message / post / comment id. */
 export interface ReportPayload {
   targetType: ReportTargetType;
   targetId: string;
   reason: string;
+  category?: ReportCategory;
   /** User report sent from a chat: the server snapshots that user's recent messages to the reporter. */
   context?: "chat";
 }
@@ -1156,6 +1162,8 @@ export interface ModReportItem {
   targetId: string;
   /** open while any report on the target is open; otherwise how the last one was closed. */
   status: ReportStatus;
+  /** high = a child-safety category or keywords in the reason; listed first. */
+  severity: ReportSeverity;
   count: number;
   reasons: { reason: string; count: number }[];
   /** Up to 5, newest first. */
@@ -1211,12 +1219,75 @@ export interface ModPendingQuestion {
   at: number;
   options: { id: string; text: string }[];
   correctAnswer: string[];
+  explanation: string;
+  difficultyLabel: DifficultyLabel;
+  /** Content strategy (PRD §5.5): origin, licence, attribution. */
+  origin: QuestionOrigin;
+  license: string;
+  sourceName: string | null;
+  sourceUrl: string | null;
+}
+
+/** POST /mod/questions/:id. approve may fix the text first (`edit`). */
+export interface ModQuestionDecision {
+  action: "approve" | "reject";
+  note?: string;
+  edit?: Partial<Pick<QuestionSubmitPayload, "stem" | "options" | "correct" | "explanation" | "topic">>;
+}
+
+// ---------- Community questions (PRD §5.5) ----------
+export type QuestionLicense = "CC BY 4.0" | "CC BY-SA 4.0" | "Public domain" | "Ilm-Mate";
+
+/** POST /questions — a user sends a question; it waits for a moderator (`pending`). */
+export interface QuestionSubmitPayload {
+  subjectId: string;
+  topic: string;
+  stem: string;
+  /** Exactly 4 options. */
+  options: string[];
+  /** Index of the correct option (0–3). */
+  correct: number;
+  explanation: string;
+  difficulty: DifficultyLabel;
+  /** "My own work" = CC BY 4.0 with the author's username. */
+  license: QuestionLicense;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+/** GET /questions/mine */
+export interface MyQuestion {
+  id: string;
+  subjectId: string;
+  topic: string;
+  stem: string;
+  status: "pending" | "approved" | "rejected" | "archived" | "draft";
+  origin: QuestionOrigin;
+  license: string;
+  createdAt: number;
+  timesAnswered: number;
+  timesCorrect: number;
 }
 
 export interface ModSummary {
   reports: number;
   flagged: number;
   pending: number;
+  /** Public rooms waiting for approval. */
+  rooms: number;
+  /** Open high-severity (child-safety) report targets. */
+  urgent: number;
+}
+
+/** GET /mod/rooms — a public room waiting for approval. */
+export interface ModPendingRoom {
+  code: string;
+  name: string;
+  type: RoomType;
+  subjectId: string;
+  topic: string | null;
+  host: ModUserRef;
+  createdAt: number;
 }
 
 export type ModReportAction = "dismiss" | "remove" | "warn" | "ban";

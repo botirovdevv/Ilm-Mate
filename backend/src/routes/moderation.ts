@@ -10,6 +10,8 @@ import {
   adminUsers,
   banUser,
   decideQuestion,
+  decideRoom,
+  listPendingRooms,
   listFlagged,
   listLog,
   listPending,
@@ -51,7 +53,7 @@ const admin = staff(ADMIN as Set<string>);
 
 const Limit = (def: number, max: number) => z.coerce.number().int().min(1).max(max).default(def);
 const Days = z.number().int().min(1).max(3650).nullable().optional();
-const TargetType = z.enum(["question", "user", "room", "message", "post", "comment"]);
+const TargetType = z.enum(["question", "user", "room", "message", "room_message", "post", "comment"]);
 
 moderationRouter.get("/mod/summary", ...mod, handle(async (_req, res) => res.json(await summary())));
 
@@ -110,8 +112,39 @@ moderationRouter.post(
   "/mod/questions/:id",
   ...mod,
   handle(async (req, res) => {
+    const p = z
+      .object({
+        action: z.enum(["approve", "reject"]),
+        note: z.string().trim().max(300).optional(),
+        edit: z
+          .object({
+            stem: z.string().trim().min(10).max(600),
+            options: z.array(z.string().trim().min(1).max(200)).length(4),
+            correct: z.number().int().min(0).max(3),
+            explanation: z.string().trim().min(10).max(1500),
+            topic: z.string().trim().min(2).max(60),
+          })
+          .partial()
+          .optional(),
+      })
+      .parse(req.body);
+    await decideQuestion(req.user!.id, String(req.params.id), p.action === "approve", { note: p.note, edit: p.edit });
+    res.json({ ok: true });
+  }),
+);
+
+moderationRouter.get(
+  "/mod/rooms",
+  ...mod,
+  handle(async (req, res) => res.json(await listPendingRooms(z.object({ limit: Limit(100, 300) }).parse(req.query).limit))),
+);
+
+moderationRouter.post(
+  "/mod/rooms/:code",
+  ...mod,
+  handle(async (req, res) => {
     const p = z.object({ action: z.enum(["approve", "reject"]) }).parse(req.body);
-    await decideQuestion(req.user!.id, String(req.params.id), p.action === "approve");
+    await decideRoom(req.user!.id, String(req.params.code), p.action === "approve");
     res.json({ ok: true });
   }),
 );

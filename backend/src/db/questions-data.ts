@@ -1,5 +1,10 @@
-// Seed question bank (copied from frontend/src/mocks/questions.ts). Source of truth is now the DB.
-import type { Question, Subject } from "../contract/domain.js";
+// Seed question bank: the original 34 (mirrored in frontend/src/mocks/questions.ts) + the sourced bank in ./bank/.
+// Source of truth is the DB; `pnpm db:seed` upserts these. `pnpm check:questions` validates them.
+import type { Question, QuestionSource, Subject } from "../contract/domain.js";
+import { MATH_BANK } from "./bank/math.js";
+import { PHYSICS_BANK } from "./bank/physics.js";
+import { UZLANG_BANK } from "./bank/uzlang.js";
+import { HISTORY_BANK } from "./bank/history.js";
 
 export const SUBJECTS: Subject[] = [
   { id: "math", name: "Matematika", track: "DTM" },
@@ -122,11 +127,15 @@ export const HISTORY_QUESTIONS: Question[] = [
   q("h8", "Xonliklar", "Xiva xonligi qaysi hududda joylashgan edi?", ["Xorazm", "Farg‘ona", "Zarafshon", "Surxon"], 0, "Xorazm vohasi.", 1130, "easy"),
 ];
 
+/** Original 34 questions: written by the Ilm-Mate team (verified, licence Ilm-Mate). */
+const ILM_MATE: QuestionSource = { origin: "verified", license: "Ilm-Mate", sourceName: "Ilm-Mate jamoasi" };
+const withSource = (list: Question[]) => list.map((x) => ({ ...x, source: x.source ?? ILM_MATE }));
+
 export const QUESTIONS_BY_SUBJECT: Record<string, Question[]> = {
-  math: MATH_QUESTIONS,
-  physics: PHYSICS_QUESTIONS,
-  uzlang: UZLANG_QUESTIONS,
-  history: HISTORY_QUESTIONS,
+  math: [...withSource(MATH_QUESTIONS), ...MATH_BANK],
+  physics: [...withSource(PHYSICS_QUESTIONS), ...PHYSICS_BANK],
+  uzlang: [...withSource(UZLANG_QUESTIONS), ...UZLANG_BANK],
+  history: [...withSource(HISTORY_QUESTIONS), ...HISTORY_BANK],
 };
 
 export const ALL_QUESTIONS: Question[] = Object.values(QUESTIONS_BY_SUBJECT).flat();

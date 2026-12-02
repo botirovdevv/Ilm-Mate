@@ -86,4 +86,7 @@ export const config = Env.parse(process.env);
 export const corsOrigins = config.CORS_ORIGIN.split(",").map((s) => s.trim()).filter(Boolean);
 export const isProduction = config.NODE_ENV === "production";
 export const devLoginEnabled = !isProduction || config.ALLOW_DEV_LOGIN === "1";
+if (isProduction && config.JWT_SECRET.length < 32) {
+  console.warn("WARNING: JWT_SECRET is shorter than 32 characters in production — generate one with `openssl rand -hex 32`.");
+}
 export const googleClientIds = config.GOOGLE_CLIENT_ID.split(",").map((s) => s.trim()).filter(Boolean);

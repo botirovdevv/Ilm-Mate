@@ -1,5 +1,5 @@
 // DB helpers used by the duel engine.
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
 import type { DuelMode, PlayerSummary, PublicQuestion, Question } from "../contract/domain.js";
 
@@ -51,7 +51,7 @@ export async function pickQuestions(subjectId: string, avgRating: number, count:
   const pool = await db
     .select()
     .from(schema.questions)
-    .where(and(eq(schema.questions.subjectId, subjectId), eq(schema.questions.status, "approved"), sql`${schema.questions.reportCount} < 3`))
+    .where(and(eq(schema.questions.subjectId, subjectId), eq(schema.questions.status, "approved"), ne(schema.questions.origin, "ai"), sql`${schema.questions.reportCount} < 3`))
     .orderBy(asc(sql`abs(${schema.questions.difficultyRating} - ${avgRating})`));
 
   // Prefer unseen questions; fall back to seen ones when the bank is small (hackathon seed).
@@ -88,6 +88,7 @@ export function toFull(q: DbQuestion): Question {
     distractorNotes: q.distractorNotes ?? undefined,
     difficultyRating: q.difficultyRating,
     avgTimeSec: q.avgTimeSec,
+    source: { origin: q.origin, license: q.license, ...(q.sourceName ? { sourceName: q.sourceName } : {}), ...(q.sourceUrl ? { sourceUrl: q.sourceUrl } : {}) },
   };
 }
 
