@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useLocale } from "next-intl";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Bell, ChevronRight, Download, Globe, Lock, LogOut, Moon, RotateCcw, Shield, ShieldCheck, Sun, Trash2, User, UserCog, type LucideIcon,
+  ArrowLeft, Bell, ChevronRight, Download, Globe, Lock, LogOut, Monitor, Moon, RotateCcw, Shield, ShieldCheck, Sun, Trash2, User, UserCog, type LucideIcon,
 } from "lucide-react";
 import { getPathname, usePathname, useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
@@ -20,6 +20,7 @@ import { readPref, writePref } from "@/lib/api/social";
 import { useDb } from "@/mocks/db/store";
 import { REGIONS } from "@/mocks/db/users";
 import { cn } from "@/lib/utils";
+import { applyTheme, useThemePref } from "@/components/shell/theme-toggle";
 
 type Section = "profile" | "privacy" | "notifications" | "appearance" | "account";
 const SECTIONS: { id: Section; label: string; icon: LucideIcon }[] = [
@@ -71,8 +72,8 @@ function SettingsView({ initial }: { initial: Section | null }) {
                   onClick={() => setSection(id)}
                   aria-current={shown === id ? "page" : undefined}
                   className={cn(
-                    "flex h-14 w-full items-center gap-3 px-4 text-left text-[16px] font-bold text-fg transition-colors hover:bg-black/15 md:h-12 md:text-[15px]",
-                    shown === id && "md:bg-black/20",
+                    "flex h-14 w-full items-center gap-3 px-4 text-left text-[16px] font-bold text-fg transition-colors hover:bg-hover md:h-12 md:text-[15px]",
+                    shown === id && "md:bg-sunk",
                   )}
                 >
                   <Icon className="size-5 shrink-0 text-fg-muted" />
@@ -119,7 +120,7 @@ function Row({ title, hint, children, disabled, stack }: { title: string; hint?:
 /** Bigger segmented control for touch. */
 function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: React.ReactNode }[] }) {
   return (
-    <div role="tablist" className="flex w-full gap-1 rounded-md bg-black/20 p-1 sm:w-auto">
+    <div role="tablist" className="flex w-full gap-1 rounded-md bg-sunk p-1 sm:w-auto">
       {options.map((o) => (
         <button
           key={o.value}
@@ -128,7 +129,7 @@ function Seg<T extends string>({ value, onChange, options }: { value: T; onChang
           onClick={() => onChange(o.value)}
           className={cn(
             "inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[5px] px-3 text-[14px] font-bold transition-colors sm:flex-none",
-            value === o.value ? "bg-key text-fg shadow-[0_2px_0_var(--key-lip)]" : "text-fg-muted hover:text-fg",
+            value === o.value ? "bg-elev text-fg shadow-[0_2px_0_var(--key-lip)] dark:bg-key" : "text-fg-muted hover:text-fg",
           )}
         >
           {o.label}
@@ -238,7 +239,7 @@ function PrivacySection() {
           18 yoshgacha bo‘lgan foydalanuvchilar uchun himoya yoqilgan: notanishlar sizga xabar yoza olmaydi, ochiq xonalaringiz moderator tekshiruvidan o‘tadi, tug‘ilgan yilingiz va maktabingiz hech kimga ko‘rinmaydi.
         </p>
       )}
-      <section className={cn(card, "divide-y divide-black/20")}>
+      <section className={cn(card, "divide-y divide-line")}>
         <Row stack title="Profil">
           <Seg
             value={p.profile}
@@ -307,7 +308,7 @@ function NotificationsSection() {
   };
   return (
     <section className="space-y-4">
-      <div className={cn(card, "divide-y divide-black/20")}>
+      <div className={cn(card, "divide-y divide-line")}>
         {NOTIF_EVENTS.map((e) => (
           <Row key={e.id} title={e.title}>
             <Toggle label={e.title} checked={!!prefs[e.id]} onChange={(v) => toggle(e.id, v)} />
@@ -324,28 +325,14 @@ function NotificationsSection() {
 }
 
 // ---------- Til va ko‘rinish ----------
-const THEME_KEY = "ilm-mate:theme";
-
 function AppearanceSection() {
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
-  useEffect(() => {
-    setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
-  }, []);
-
-  const applyTheme = (v: "dark" | "light") => {
-    setTheme(v);
-    document.documentElement.setAttribute("data-theme", v);
-    document.documentElement.setAttribute("data-theme-pref", v);
-    try {
-      localStorage.setItem(THEME_KEY, v);
-    } catch {}
-  };
+  const theme = useThemePref();
 
   return (
-    <section className={cn(card, "divide-y divide-black/20")}>
+    <section className={cn(card, "divide-y divide-line")}>
         <Row stack title="Til">
           <Seg
             value={locale as "uz" | "ru" | "en"}
@@ -358,8 +345,9 @@ function AppearanceSection() {
             value={theme}
             onChange={applyTheme}
             options={[
-              { value: "dark", label: <><Moon className="size-4" /> Qorong‘i</> },
+              { value: "system", label: <><Monitor className="size-4" /> Tizim</> },
               { value: "light", label: <><Sun className="size-4" /> Yorug‘</> },
+              { value: "dark", label: <><Moon className="size-4" /> Qorong‘i</> },
             ]}
           />
         </Row>
@@ -410,7 +398,7 @@ function AccountSection() {
       {USE_BACKEND && <LoginMethods />}
       {USE_BACKEND && (
         <div className={cn(card, "mb-4 py-1")}>
-          <button onClick={signOut} className="flex h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-bold text-fg hover:bg-black/15">
+          <button onClick={signOut} className="flex h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-bold text-fg hover:bg-hover">
             <LogOut className="size-5 shrink-0" /> Hisobdan chiqish
           </button>
         </div>
@@ -424,7 +412,7 @@ function AccountSection() {
           <button
             key={l}
             onClick={onClick}
-            className={cn("flex h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-bold hover:bg-black/15", danger ? "text-bad" : "text-fg")}
+            className={cn("flex h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-bold hover:bg-hover", danger ? "text-bad" : "text-fg")}
           >
             <Icon className="size-5 shrink-0" /> {l}
           </button>

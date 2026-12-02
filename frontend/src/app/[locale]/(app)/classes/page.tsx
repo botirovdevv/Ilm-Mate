@@ -169,7 +169,7 @@ function Assignments({ cls }: { cls: ClassInfo }) {
         const s = status(a);
         return (
           <li key={a.id}>
-            <Link href={`/assignments/${a.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+            <Link href={`/assignments/${a.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[15px] font-semibold text-fg">{a.title}</span>
                 <span className="block truncate text-[12.5px] text-fg-muted">

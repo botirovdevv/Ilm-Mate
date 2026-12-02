@@ -97,7 +97,7 @@ function CommunityRow({ c }: { c: CommunityView }) {
   };
 
   return (
-    <li className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+    <li className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
       <Link href={`/c/${c.slug}`} className="flex min-w-0 flex-1 items-center gap-3">
         <span className="grid size-12 shrink-0 place-items-center rounded-md text-[20px] font-bold text-white" style={{ background: communityColor(c.subjectId) }}>
           {c.name.slice(0, 1)}

@@ -40,7 +40,7 @@ export function PracticeTopic({ initialTopic }: { initialTopic: string | null })
       <Card>
         <div className="mb-4 flex items-center justify-between gap-3">
           <p className="truncate text-[14px] font-bold text-fg">{label}</p>
-          <button onClick={() => setRun(null)} className="grid size-11 place-items-center rounded-md text-fg-muted hover:bg-black/15" aria-label="Testni to‘xtatish">
+          <button onClick={() => setRun(null)} className="grid size-11 place-items-center rounded-md text-fg-muted hover:bg-hover" aria-label="Testni to‘xtatish">
             <X className="size-5" />
           </button>
         </div>

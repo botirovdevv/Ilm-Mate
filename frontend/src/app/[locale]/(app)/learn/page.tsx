@@ -32,7 +32,7 @@ export default function LearnPage() {
           const next = nextTopic(sid);
           return (
             <section key={sid} className="flex flex-col rounded-lg bg-elev p-4">
-              <Link href={`/learn/${track.id}/${sid}`} className="-m-2 flex items-center gap-3 rounded-md p-2 hover:bg-black/15">
+              <Link href={`/learn/${track.id}/${sid}`} className="-m-2 flex items-center gap-3 rounded-md p-2 hover:bg-hover">
                 <span className="grid size-12 shrink-0 place-items-center rounded-md text-[13px] font-bold text-white" style={{ background: s.color }}>{s.short}</span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[17px] font-bold text-fg">{s.name}</p>
@@ -41,7 +41,7 @@ export default function LearnPage() {
                 <ChevronRight className="size-5 shrink-0 text-fg-faint" />
               </Link>
               <div className="mt-4 flex items-center gap-3">
-                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-black/30">
+                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-sunk-strong">
                   <div className="h-full rounded-full bg-brand" style={{ width: `${st.avg}%` }} />
                 </div>
                 <span className="tabular text-[15px] font-bold text-fg">{st.avg}%</span>

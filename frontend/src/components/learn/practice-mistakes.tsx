@@ -46,7 +46,7 @@ export function PracticeMistakes() {
       <Card>
         <div className="mb-4 flex items-center justify-between">
           <p className="tabular text-[14px] font-bold text-fg">{session.questions.length} ta savol</p>
-          <button onClick={() => setSession(null)} className="grid size-11 place-items-center rounded-md text-fg-muted hover:bg-black/15" aria-label="To‘xtatish">
+          <button onClick={() => setSession(null)} className="grid size-11 place-items-center rounded-md text-fg-muted hover:bg-hover" aria-label="To‘xtatish">
             <X className="size-5" />
           </button>
         </div>
@@ -123,7 +123,7 @@ export function PracticeMistakes() {
             {list.map((m) => {
               const isDue = !m.mastered && m.nextReviewAt <= now;
               return (
-                <li key={m.questionId} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+                <li key={m.questionId} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
                   <SubjectDot subjectId={m.subjectId} />
                   <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{m.question.topic}</span>
                   {m.mastered ? (

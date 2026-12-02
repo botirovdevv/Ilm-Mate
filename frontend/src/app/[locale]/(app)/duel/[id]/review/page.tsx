@@ -231,7 +231,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
                   onClick={() => go(i)}
                   className={cn(
                     "grid w-full grid-cols-[28px_1fr_32px_32px] items-center gap-2 px-4 py-2 text-left",
-                    i === active ? "bg-black/25" : "hover:bg-black/15",
+                    i === active ? "bg-sunk" : "hover:bg-hover",
                   )}
                 >
                   <span className="tabular text-[14px] font-bold text-fg-muted">{i + 1}.</span>
@@ -439,8 +439,8 @@ function Board({
                 }}
                 className={cn(
                   "flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-[15px]",
-                  reveal && correct ? "bg-ok-tint ring-2 ring-ok" : reveal && mine ? "bg-bad-tint ring-2 ring-bad" : "bg-black/20",
-                  retry && !retryDone && "hover:bg-black/30",
+                  reveal && correct ? "bg-ok-tint ring-2 ring-ok" : reveal && mine ? "bg-bad-tint ring-2 ring-bad" : "bg-sunk",
+                  retry && !retryDone && "hover:bg-hover",
                 )}
               >
                 <span className="grid size-7 shrink-0 place-items-center rounded bg-key text-[13px] font-bold text-fg-muted">{String.fromCharCode(65 + i)}</span>
@@ -462,7 +462,7 @@ function Board({
         </div>
       ) : (
         reveal && (
-          <details className="group mt-4 rounded-md bg-black/20">
+          <details className="group mt-4 rounded-md bg-sunk">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-[14px] font-bold text-fg-muted">
               Yechim <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
             </summary>
@@ -482,7 +482,7 @@ function Comments({ duelId, questionId, meName }: { duelId: string; questionId: 
       {comments.length > 0 && (
         <ul className="mb-2 space-y-1.5">
           {comments.map((c) => (
-            <li key={c.id} className="rounded-md bg-black/20 px-3 py-2 text-[14px] text-fg">
+            <li key={c.id} className="rounded-md bg-sunk px-3 py-2 text-[14px] text-fg">
               <b>{meName.split(" ")[0]}</b> <MathText className="inline">{c.text}</MathText>
             </li>
           ))}

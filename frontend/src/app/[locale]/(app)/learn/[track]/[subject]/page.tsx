@@ -36,7 +36,7 @@ export default function SubjectTreePage({ params }: { params: Promise<{ track: s
           </div>
           <span className="tabular text-[24px] font-bold text-fg">{st.avg}%</span>
         </div>
-        <div className="h-2.5 overflow-hidden rounded-full bg-black/30">
+        <div className="h-2.5 overflow-hidden rounded-full bg-sunk-strong">
           <div className="h-full rounded-full bg-brand" style={{ width: `${st.avg}%` }} />
         </div>
         <Link href={`/practice?topic=${next.id}`} className={cn(pressKey({ tone: "primary", size: "xl", block: true }), "h-14")}>
@@ -53,7 +53,7 @@ export default function SubjectTreePage({ params }: { params: Promise<{ track: s
           <h2 className="px-4 pb-1 pt-4 text-[16px] font-bold text-fg">{si + 1}. {sec.name}</h2>
           <ul>
             {sec.topics.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+              <li key={t.id} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
                 <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{t.name}</span>
                 <MasteryBar value={t.mastery} className="w-24 sm:w-40" />
                 <Link href={`/practice?topic=${t.id}`} aria-label={`${t.name}: mashq`} className={cn(pressKey({ tone: "plain", size: "lg" }), "size-11 px-0")}>

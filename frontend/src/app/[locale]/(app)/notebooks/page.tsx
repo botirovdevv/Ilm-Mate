@@ -73,7 +73,7 @@ export default function NotebooksPage() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {mine.map((n) => (
-              <Link key={n.id} href={`/notebooks/${n.id}`} className="flex flex-col gap-3 rounded-lg bg-elev p-4 transition-colors hover:bg-black/15">
+              <Link key={n.id} href={`/notebooks/${n.id}`} className="flex flex-col gap-3 rounded-lg bg-elev p-4 transition-colors hover:bg-hover">
                 <span className="flex items-center gap-2 text-[13px] font-semibold text-fg-muted">
                   <SubjectDot subjectId={n.subjectId} className="size-2.5" /> {subjectName(n.subjectId)}
                 </span>
@@ -158,7 +158,7 @@ function CatalogRow({
     </>
   );
   return (
-    <li className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+    <li className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
       {href ? (
         <Link href={href} className="min-w-0 flex-1">
           {body}

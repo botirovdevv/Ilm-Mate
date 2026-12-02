@@ -76,7 +76,7 @@ export function TeacherAnalytics({ cls }: { cls: ClassInfo }) {
                     {t.accuracy}% <span className="text-[12px] font-semibold text-fg-faint">· {t.answered}</span>
                   </span>
                 </div>
-                <Bar value={t.accuracy} tone={masteryTone(t.accuracy)} className="bg-black/30" />
+                <Bar value={t.accuracy} tone={masteryTone(t.accuracy)} className="bg-sunk-strong" />
               </div>
             ))}
           </div>

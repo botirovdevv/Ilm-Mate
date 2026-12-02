@@ -35,7 +35,7 @@ export default function HomePage() {
         </span>
       </div>
 
-      <div className="grid gap-4 rounded-lg lg:grid-cols-[340px_minmax(0,1fr)] lg:bg-elev/60 lg:p-4">
+      <div className="grid gap-4 rounded-lg lg:grid-cols-[340px_minmax(0,1fr)] lg:bg-sunk-strong lg:p-4 dark:lg:bg-elev/60">
         {/* Play panel */}
         <section className="space-y-3 rounded-lg bg-elev p-4 lg:bg-transparent lg:p-0">
           <h2 className="text-[18px] font-bold text-fg">Duel o‘ynash</h2>
@@ -151,9 +151,9 @@ function ContinueCard({
       </div>
       <p className="tabular mt-4 truncate text-[28px] font-bold leading-tight text-fg">{big}</p>
       <p className="text-[13px] font-semibold text-fg-muted">{sub}</p>
-      {preview && <div className="mt-4 flex min-h-[96px] items-center rounded-md bg-black/20 p-3">{preview}</div>}
+      {preview && <div className="mt-4 flex min-h-[96px] items-center rounded-md bg-sunk p-3">{preview}</div>}
       {progress !== undefined && (
-        <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/30">
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-sunk-strong">
           <div className="h-full rounded-full bg-opp" style={{ width: `${Math.round(progress * 100)}%` }} />
         </div>
       )}

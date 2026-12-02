@@ -169,7 +169,7 @@ function ReportRow({ r }: { r: ModReportItem }) {
 
       {open && (
         <div className="space-y-3 px-4 pb-3">
-          <div className="space-y-2 rounded-md bg-black/20 px-3 py-2.5 text-[14px]">
+          <div className="space-y-2 rounded-md bg-sunk px-3 py-2.5 text-[14px]">
             {r.question ? (
               <>
                 <MathText className="text-fg">{r.question.stem}</MathText>
@@ -296,7 +296,7 @@ function PendingRow({ p }: { p: ModPendingQuestion }) {
         />
       </div>
       {open && (
-        <div className="mx-4 mb-3 space-y-2 rounded-md bg-black/20 px-3 py-2.5 text-[13px]">
+        <div className="mx-4 mb-3 space-y-2 rounded-md bg-sunk px-3 py-2.5 text-[13px]">
           <MathText className="text-[14px] text-fg">{p.stem}</MathText>
           <ul className="space-y-0.5">
             {p.options.map((o) => (
@@ -390,7 +390,7 @@ function DuelRow({ d }: { d: ModFlaggedDuel }) {
       </div>
       {open && (
         <div className="space-y-3 px-4 pb-3">
-          <div className="space-y-1 rounded-md bg-black/20 px-3 py-2.5 text-[13.5px] text-fg-muted">
+          <div className="space-y-1 rounded-md bg-sunk px-3 py-2.5 text-[13.5px] text-fg-muted">
             <p><UserLine u={d.user} /></p>
             <p>{detail.join(" · ")}</p>
             <p>

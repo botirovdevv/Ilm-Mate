@@ -41,7 +41,7 @@ export function RowMenu({ items, label = "Ko‘proq", icon: Icon = MoreHorizonta
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="grid size-11 place-items-center rounded-md text-fg-muted transition-colors hover:bg-black/15 hover:text-fg"
+        className="grid size-11 place-items-center rounded-md text-fg-muted transition-colors hover:bg-hover hover:text-fg"
       >
         <Icon className="size-5" />
       </button>
@@ -49,14 +49,14 @@ export function RowMenu({ items, label = "Ko‘proq", icon: Icon = MoreHorizonta
         <div
           role="menu"
           className={cn(
-            "absolute z-40 min-w-[200px] overflow-hidden rounded-lg bg-subtle py-1 shadow-[0_12px_32px_rgba(0,0,0,.45)]",
+            "absolute z-40 min-w-[200px] overflow-hidden rounded-lg border border-line bg-elev py-1 shadow-[0_12px_32px_rgba(0,0,0,.14)] dark:border-transparent dark:bg-subtle dark:shadow-[0_12px_32px_rgba(0,0,0,.45)]",
             up ? "bottom-full mb-1" : "top-full mt-1",
             alignLeft ? "left-0" : "right-0",
           )}
         >
           {items.map(({ label: l, icon: I, onClick, href, danger }) => {
             const cls = cn(
-              "flex h-11 w-full items-center gap-3 px-4 text-left text-[15px] font-semibold transition-colors hover:bg-black/15",
+              "flex h-11 w-full items-center gap-3 px-4 text-left text-[15px] font-semibold transition-colors hover:bg-hover",
               danger ? "text-bad" : "text-fg",
             );
             const inner = (

@@ -90,8 +90,8 @@ export function StudioPanel({ nb }: { nb: Notebook }) {
         {/* Test generator: one big green key */}
         <section className="space-y-2.5">
           {gen ? (
-            <div className="space-y-2 rounded-md bg-black/20 p-4" aria-live="polite">
-              <div className="h-2 overflow-hidden rounded-full bg-black/30">
+            <div className="space-y-2 rounded-md bg-sunk p-4" aria-live="polite">
+              <div className="h-2 overflow-hidden rounded-full bg-sunk-strong">
                 <div className="h-full rounded-full bg-brand transition-[width] duration-500 ease-out" style={{ width: `${((gen.step + 1) / STEPS.length) * 100}%` }} />
               </div>
               <p className="flex items-center gap-1.5 text-[13px] font-semibold text-fg-muted">
@@ -137,7 +137,7 @@ export function StudioPanel({ nb }: { nb: Notebook }) {
           <ul className="-mx-3 border-t border-line pt-1">
             {nb.quizzes.map((q) => (
               <li key={q.id}>
-                <button onClick={() => setActing(q)} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-black/15">
+                <button onClick={() => setActing(q)} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-hover">
                   <Brain className="size-5 shrink-0 text-brand-text" />
                   <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-fg">{q.title}</span>
                   <span className="tabular text-[13px] font-semibold text-fg-muted">{q.questionIds.length}</span>
@@ -149,7 +149,7 @@ export function StudioPanel({ nb }: { nb: Notebook }) {
               const m = toolMeta(it.kind);
               return (
                 <li key={it.id}>
-                  <button onClick={() => setViewing(it)} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-black/15">
+                  <button onClick={() => setViewing(it)} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-hover">
                     <m.icon className="size-5 shrink-0 text-fg-muted" />
                     <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-fg">{m.label}</span>
                     <span className="text-[12px] text-fg-faint">{timeAgo(it.createdAt)}</span>

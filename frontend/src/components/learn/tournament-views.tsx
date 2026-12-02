@@ -18,7 +18,7 @@ const firstName = (name: string) => name.split(" ")[0];
 
 /** Flat inner surface (these views render inside a card). */
 function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cn("overflow-hidden rounded-md bg-black/15", className)}>{children}</div>;
+  return <div className={cn("overflow-hidden rounded-md bg-sunk", className)}>{children}</div>;
 }
 
 // ---------- Arena ----------

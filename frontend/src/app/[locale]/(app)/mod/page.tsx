@@ -128,7 +128,7 @@ function ReportRow({ r }: { r: Report }) {
 
       {open && (
         <div className="space-y-3 px-4 pb-3">
-          <div className="rounded-md bg-black/20 px-3 py-2.5 text-[14px]">
+          <div className="rounded-md bg-sunk px-3 py-2.5 text-[14px]">
             {r.targetType === "question" ? (
               question ? (
                 <MathText className="text-fg">{question.stem}</MathText>

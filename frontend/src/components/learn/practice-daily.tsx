@@ -65,7 +65,7 @@ export function PracticeDaily() {
               <span className="ml-auto text-[14px] font-bold text-brand-text">+5 XP</span>
             </div>
             <MathText className="text-[16px] font-medium leading-relaxed text-fg">{q.stem}</MathText>
-            <div className="rounded-md bg-black/20 px-4 py-3">
+            <div className="rounded-md bg-sunk px-4 py-3">
               <MathText className="mb-1 text-[14px] font-bold text-ok">{q.options.find((o) => q.correctAnswer.includes(o.id))?.text ?? ""}</MathText>
               <MathText className="text-[14px] text-fg-muted">{q.explanation}</MathText>
             </div>
@@ -75,7 +75,7 @@ export function PracticeDaily() {
                 [`${q.avgTimeSec} s`, "o‘rtacha"],
                 [`${(answer.timeMs / 1000).toFixed(1)} s`, "siz"],
               ].map(([v, l]) => (
-                <div key={l} className="rounded-md bg-black/20 py-3">
+                <div key={l} className="rounded-md bg-sunk py-3">
                   <p className="tabular text-[20px] font-bold text-fg">{v}</p>
                   <p className="text-[12.5px] text-fg-muted">{l}</p>
                 </div>

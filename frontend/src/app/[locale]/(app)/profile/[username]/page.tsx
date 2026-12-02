@@ -158,7 +158,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
               <Flame className="size-8 text-opp" />
               <span className="text-[18px] font-bold text-fg">{user.streak} kunlik streak</span>
             </div>
-            <Link href="/league" className="flex items-center gap-3 p-4 hover:bg-black/15">
+            <Link href="/league" className="flex items-center gap-3 p-4 hover:bg-hover">
               <Trophy className="size-8 text-[#f2c14e]" />
               <span>
                 <span className="block text-[18px] font-bold text-fg">{user.league} ligasi</span>
@@ -183,7 +183,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
             <p className="mb-3 text-[15px] font-bold text-fg">Faollik</p>
             <div className="grid grid-flow-col grid-rows-7 gap-[3px] overflow-x-auto">
               {heat.map((v, i) => (
-                <span key={i} className="size-[11px] rounded-[2px]" style={{ background: v === 0 ? "rgb(0 0 0 / 0.25)" : `color-mix(in oklab, var(--brand) ${v * 22}%, var(--subtle))` }} />
+                <span key={i} className="size-[11px] rounded-[2px]" style={{ background: v === 0 ? "var(--sunk-strong)" : `color-mix(in oklab, var(--brand) ${v * 22}%, var(--subtle))` }} />
               ))}
             </div>
           </div>
@@ -194,7 +194,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         <ul className="rounded-lg bg-elev">
           {(isMe ? myFriends : myFriends.slice(0, 6)).map(({ user: u }) => (
             <li key={u.id}>
-              <Link href={`/profile/${u.username}`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+              <Link href={`/profile/${u.username}`} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
                 <PlayerAvatar name={u.name} color={u.avatarColor} size={36} className="rounded-md" />
                 <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{u.username}</span>
                 <span className="tabular text-[14px] font-bold text-fg">{u.ratings.math.rating}</span>
@@ -223,7 +223,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
         <ul className="rounded-lg bg-elev">
           {clubs.map((c) => (
             <li key={c.slug}>
-              <Link href={`/c/${c.slug}`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+              <Link href={`/c/${c.slug}`} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
                 <span className="grid size-9 place-items-center rounded-md bg-key text-[14px] font-bold text-fg">{c.name[0]}</span>
                 <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{c.name}</span>
                 <span className="tabular text-[13px] text-fg-muted">{c.memberCount}</span>
@@ -268,7 +268,7 @@ function GamesList({ duels, onMore }: { duels: ReturnType<typeof useDuelHistory>
         <ul>
           {duels.map((d) => (
             <li key={d.duelId}>
-              <Link href={`/duel/${d.duelId}/review`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+              <Link href={`/duel/${d.duelId}/review`} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
                 <ResultChip outcome={d.end.outcome} label={d.end.outcome === "win" ? "G" : d.end.outcome === "loss" ? "M" : "D"} />
                 <PlayerAvatar name={d.opponent.name} color={d.opponent.avatarColor} size={28} className="rounded-md" />
                 <span className="min-w-0 flex-1">

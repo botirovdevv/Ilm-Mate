@@ -80,10 +80,10 @@ function HostView({ s, offset, host }: { s: LiveQuizState; offset: number; host:
           ) : (
             <ul className="flex flex-wrap gap-2">
               {s.players.map((p) => (
-                <li key={p.id} className="inline-flex items-center gap-2 rounded-md bg-black/20 py-1.5 pl-2 pr-1 text-[14px] font-bold text-fg">
+                <li key={p.id} className="inline-flex items-center gap-2 rounded-md bg-sunk py-1.5 pl-2 pr-1 text-[14px] font-bold text-fg">
                   <PlayerAvatar name={p.nickname} color={p.avatarColor} size={24} />
                   {p.nickname}
-                  <button aria-label={`${p.nickname}ni chiqarish`} onClick={() => host("kick", p.id)} className="grid size-7 place-items-center rounded text-fg-faint hover:bg-black/20 hover:text-bad">
+                  <button aria-label={`${p.nickname}ni chiqarish`} onClick={() => host("kick", p.id)} className="grid size-7 place-items-center rounded text-fg-faint hover:bg-hover hover:text-bad">
                     <X className="size-4" />
                   </button>
                 </li>

@@ -167,7 +167,7 @@ function Overview({ c }: { c: CommunityView }) {
         <ul className="overflow-hidden rounded-lg bg-elev">
           {rooms.map((r) => (
             <li key={r.code}>
-              <Link href={`/rooms/${r.code}`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+              <Link href={`/rooms/${r.code}`} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
                 <Video className="size-5 shrink-0 text-info" />
                 <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-fg">{r.name}</span>
                 <span className="text-[13px] font-semibold text-fg-muted">{roomTypeMeta(r.type).label}</span>
@@ -513,7 +513,7 @@ function MemberRow({ c, r, top, sort }: { c: CommunityView; r: CommunityLeaderRo
     );
   }
   return (
-    <li className={cn("flex items-center gap-3 px-4 py-2.5 hover:bg-black/15", r.isMe && "bg-brand-tint")}>
+    <li className={cn("flex items-center gap-3 px-4 py-2.5 hover:bg-hover", r.isMe && "bg-brand-tint")}>
       <span className={cn("tabular w-6 text-center text-[14px] font-bold", top ? "text-fg" : "text-fg-muted")}>{r.rank}</span>
       <Link href={`/profile/${r.user.username}`} className="flex min-w-0 flex-1 items-center gap-3">
         <PlayerAvatar name={r.user.name} color={r.user.avatarColor} size={32} className="rounded-md" />
@@ -554,7 +554,7 @@ function Tournaments({ c }: { c: CommunityView }) {
             const { icon: Icon, color } = FORMAT_ICON[t.format];
             return (
               <li key={t.id}>
-                <Link href={`/t/${t.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+                <Link href={`/t/${t.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
                   <Icon className="size-6 shrink-0" style={{ color }} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-bold text-fg">{t.name}</p>

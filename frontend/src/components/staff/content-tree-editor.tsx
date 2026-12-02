@@ -106,7 +106,7 @@ export function ContentTreeEditor() {
         const isOpen = open.has(s.id);
         return (
           <div key={s.id}>
-            <div className="flex min-h-12 items-center gap-2 px-3 py-2 hover:bg-black/15">
+            <div className="flex min-h-12 items-center gap-2 px-3 py-2 hover:bg-hover">
               <button type="button" onClick={() => toggle(s.id)} aria-expanded={isOpen} aria-label={`${s.name} bo‘limlari`} className="grid size-6 shrink-0 place-items-center rounded text-fg-muted hover:bg-line">
                 <ChevronRight className={cn("size-4 transition-transform", isOpen && "rotate-90")} />
               </button>
@@ -122,7 +122,7 @@ export function ContentTreeEditor() {
                   const secKey = `${s.id}/${sec.id}`;
                   const secOpen = open.has(secKey);
                   return (
-                    <div key={sec.id} className="rounded-md bg-black/20">
+                    <div key={sec.id} className="rounded-md bg-sunk">
                       <div className="flex items-center gap-2 px-2.5 py-2">
                         <button type="button" onClick={() => toggle(secKey)} aria-expanded={secOpen} aria-label={`${sec.name} mavzulari`} className="grid size-6 shrink-0 place-items-center rounded text-fg-muted hover:bg-line">
                           <ChevronRight className={cn("size-4 transition-transform", secOpen && "rotate-90")} />
