@@ -184,7 +184,7 @@ All methods return the same 14-day JWT (`{ token, user, isNew, needsUsername }`)
 | Method | Path | Auth | Notes |
 |---|---|---|---|
 | GET | /health | – | `{ ok, ai }` |
-| GET | /auth/providers | – | `{ telegram, google, phone, email, dev }` booleans |
+| GET | /auth/providers | – | `{ telegram, google, phone, email, dev }` booleans + `telegramBotId` (public id for the login popup, or null) |
 | POST | /auth/dev-login | – | dev only. `{ username, name?, region? }` → session |
 | POST | /auth/telegram | opt | widget payload `{ id, first_name, …, auth_date, hash }` → session |
 | POST | /auth/google | opt | `{ credential }` (GIS ID token) → session |

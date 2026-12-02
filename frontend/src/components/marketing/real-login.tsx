@@ -7,7 +7,7 @@ import { getPathname, Link, useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
 import { Field, Input } from "@/components/kit";
 import { useSession } from "@/lib/stores/session-store";
-import { Divider, GoogleIcon } from "./auth-shell";
+import { Divider, GoogleIcon, TelegramIcon } from "./auth-shell";
 import { EmailAuthForm } from "./email-auth";
 import {
   ApiError,
@@ -22,7 +22,6 @@ import {
 } from "@/lib/backend";
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
-const TELEGRAM_BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? "";
 
 type Step = "choose" | "phone" | "code" | "username";
 
@@ -58,7 +57,12 @@ const errText = (e: unknown) => {
 
 declare global {
   interface Window {
-    onTelegramAuth?: (user: Record<string, string | number>) => void;
+    Telegram?: {
+      Login: {
+        init: (o: { bot_id: string; request_access?: "write" }, cb: (user: Record<string, string | number> | false) => void) => void;
+        open: () => void;
+      };
+    };
     google?: {
       accounts: {
         id: {
@@ -161,10 +165,10 @@ export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
       .then(() => banned && setError("Hisobingiz moderator tomonidan bloklangan."));
   }, []);
 
-  // Product decision: sign-in is email + password or Google only (Telegram / phone stay in the backend, not offered).
+  // Product decision: sign-in is Google, Telegram or email + password (phone stays in the backend, not offered).
   const [googleFailed, setGoogleFailed] = useState(false);
   const showGoogle = !!GOOGLE_CLIENT_ID && !!providers?.google && !googleFailed;
-  const showTelegram: boolean = false; // was: !!TELEGRAM_BOT && !!providers?.telegram
+  const showTelegram = !!providers?.telegram && !!providers.telegramBotId;
   const showPhone: boolean = false; // was: !!providers?.phone
   const showEmail = !!providers?.email;
   const showDev = DEV_LOGIN && !!providers?.dev;
@@ -225,22 +229,21 @@ export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
     return () => window.clearTimeout(t);
   }, [showGoogle, step]);
 
-  // Telegram Login Widget (the bot's domain must be set with BotFather /setdomain).
-  const telegramEl = useRef<HTMLDivElement>(null);
+  // Telegram login popup (the bot's domain must be set with BotFather /setdomain). Same signed data as Telegram's own
+  // widget button, but opened from our pill. `init` also picks up the result when Telegram returns by redirect.
+  const telegramBotId = providers?.telegramBotId;
+  const [telegramReady, setTelegramReady] = useState(false);
   useEffect(() => {
-    if (!showTelegram || step !== "choose" || !telegramEl.current) return;
-    const el = telegramEl.current;
-    window.onTelegramAuth = (user) => void runRef.current(async () => finishRef.current(await loginWith("telegram", user)));
-    el.innerHTML = "";
-    loadScript(
-      "https://telegram.org/js/telegram-widget.js?22",
-      { "data-telegram-login": TELEGRAM_BOT, "data-size": "large", "data-radius": "8", "data-onauth": "onTelegramAuth(user)", "data-request-access": "write" },
-      el,
-    );
-    return () => {
-      el.innerHTML = "";
+    if (!showTelegram || !telegramBotId) return;
+    const init = () => {
+      window.Telegram?.Login.init({ bot_id: telegramBotId, request_access: "write" }, (user) => {
+        if (user) void runRef.current(async () => finishRef.current(await loginWith("telegram", user))); // false = popup closed
+      });
+      setTelegramReady(!!window.Telegram);
     };
-  }, [showTelegram, step]);
+    if (window.Telegram) init();
+    else loadScript("https://telegram.org/js/telegram-widget.js?22").onload = init;
+  }, [showTelegram, telegramBotId]);
 
   if (offline) return <p className="text-[13.5px] text-bad">Server bilan aloqa yo‘q. Keyinroq urinib ko‘ring.</p>;
   if (!providers) return <p className="text-[13.5px] text-fg-muted">Yuklanmoqda…</p>;
@@ -312,7 +315,16 @@ export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
             <div ref={googleEl} aria-label="Google orqali davom etish" className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-full opacity-[0.01] [&>div]:!w-full [&_iframe]:!w-full" />
           </div>
         )}
-        {showTelegram && <div ref={telegramEl} className="flex min-h-11 justify-center" aria-label="Telegram orqali" />}
+        {showTelegram && (
+          <button
+            type="button"
+            disabled={!telegramReady || busy}
+            onClick={() => window.Telegram?.Login.open()}
+            className="flex h-14 w-full items-center justify-center gap-3 rounded-full border border-m-line-strong bg-m-card text-[16px] font-semibold text-m-ink"
+          >
+            <span className="size-5"><TelegramIcon /></span> Telegram orqali davom etish
+          </button>
+        )}
         {showPhone && (
           <PressKey tone="plain" size="lg" block onClick={() => setStep("phone")}>
             <Phone /> Telefon raqam

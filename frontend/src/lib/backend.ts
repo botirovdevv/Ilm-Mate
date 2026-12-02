@@ -31,6 +31,8 @@ export interface AuthSession {
 }
 export interface Providers {
   telegram: boolean;
+  /** Public numeric id of the login bot (null when Telegram login is off). */
+  telegramBotId?: string | null;
   google: boolean;
   phone: boolean;
   /** Email + password (backend has a mailer: Resend in production, console in development). */

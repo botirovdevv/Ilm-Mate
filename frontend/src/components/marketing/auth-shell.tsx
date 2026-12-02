@@ -166,3 +166,12 @@ export function GoogleIcon() {
     </svg>
   );
 }
+
+export function TelegramIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <circle cx="12" cy="12" r="11" fill="#2AABEE" />
+      <path fill="#fff" d="M5.4 11.9 16.9 7.4c.6-.2 1.1.1.9 1l-2 9.2c-.1.7-.6.8-1.1.5l-3-2.2-1.5 1.4c-.2.2-.3.3-.6.3l.2-3.1 5.6-5c.2-.2 0-.3-.4-.1l-6.9 4.3-3-.9c-.6-.2-.6-.6.3-.9z" />
+    </svg>
+  );
+}

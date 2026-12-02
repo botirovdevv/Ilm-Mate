@@ -51,7 +51,12 @@ const session = async (user: DbUser, isNew: boolean) => ({
 
 /** Which login methods the server can verify. The frontend also needs its own public env per method. */
 auth.get("/providers", (_req, res) =>
-  res.json({ telegram: !!config.TELEGRAM_BOT_TOKEN, google: googleClientIds.length > 0, phone: phoneLoginEnabled, email: emailLoginEnabled, dev: devLoginEnabled }),
+  res.json({
+    telegram: !!config.TELEGRAM_BOT_TOKEN,
+    // Public numeric bot id (the part of the token before ":"); the login popup needs it.
+    telegramBotId: config.TELEGRAM_BOT_TOKEN.split(":")[0] || null,
+    google: googleClientIds.length > 0, phone: phoneLoginEnabled, email: emailLoginEnabled, dev: devLoginEnabled,
+  }),
 );
 
 /** Dev/demo login: creates the user if needed. Disabled in production unless ALLOW_DEV_LOGIN=1. */

@@ -96,7 +96,7 @@ Last updated: 2026-12-02. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 
 ## Real login (2026-12-01)
 - Backend: `src/routes/auth.ts` + `src/login/*` (see `CLAUDE.md` → Auth). Schema: new `users` columns `telegram_id`, `google_sub`, `phone`, `email`, `username_set` and a `phone_otps` table → run `pnpm db:push` on every database.
-- Frontend: `/login` (`frontend/src/app/[locale]/login/page.tsx`) shows Google (GIS button), Telegram (widget), phone OTP and, in development, a dev-login box. Each button shows only when its frontend env is set **and** `GET /api/auth/providers` says the backend can verify it. New users pick a username, then go to `/onboarding`; returning users go to `/home`. Mock mode (`NEXT_PUBLIC_USE_MOCK=1`) keeps the old click-through demo.
+- Frontend: `/login` (`frontend/src/app/[locale]/login/page.tsx`) shows Google (GIS button), Telegram (popup from our own button; bot id comes from `/auth/providers`), phone OTP and, in development, a dev-login box. Each button shows only when its frontend env is set **and** `GET /api/auth/providers` says the backend can verify it. New users pick a username, then go to `/onboarding`; returning users go to `/home`. Mock mode (`NEXT_PUBLIC_USE_MOCK=1`) keeps the old click-through demo.
 - `frontend/src/lib/backend.ts`: `loginWith()`, `requestPhoneCode()`, `chooseUsername()`, `setSession()`, `logout()`. `ensureLogin()` still dev-logins silently in development; in production builds it redirects to `/login` when there is no token.
 - Public endpoints no longer leak private columns (`/users/:username`, `/friends` use `publicUser()`).
 - Verified: `pnpm test:auth` (17 checks: Telegram hash with a fake bot token incl. tampering/expiry/wrong token; OTP request → resend limit → wrong code → right code → reuse blocked → 5-attempt lock; default ratings; username onboarding; Telegram login + linking to an existing account; dev-login), `pnpm smoke`, a forged RS256 Google token → 401, and the phone flow in a browser (code → username → /onboarding).
@@ -106,7 +106,6 @@ Last updated: 2026-12-02. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 | Where | Key | How to get it |
 |---|---|---|
 | backend | `TELEGRAM_BOT_TOKEN` | @BotFather → `/newbot`; then `/setdomain` = the frontend domain (the widget does not work on `localhost`; use a tunnel/real domain) |
-| frontend | `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` | the same bot's username, without `@` |
 | backend | `GOOGLE_CLIENT_ID` | Google Cloud Console → APIs & Services → Credentials → OAuth client ID (Web application); add the frontend origins (incl. `http://localhost:3000`) to "Authorized JavaScript origins" |
 | frontend | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | the same client id |
 | backend | `SMS_PROVIDER=eskiz`, `ESKIZ_EMAIL`, `ESKIZ_PASSWORD`, `ESKIZ_FROM` | eskiz.uz account; sender id (default `4546`) and an approved SMS template for "Ilm-Mate tasdiqlash kodi: <code>" |

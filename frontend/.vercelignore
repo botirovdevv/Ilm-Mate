@@ -1,0 +1,10 @@
+# Replaces .gitignore for `vercel deploy`: local build output would use up the upload limit (5000 files/day on Hobby).
+node_modules
+.next
+.next-build
+.vercel
+.impeccable
+.env*
+!.env.example
+*.tsbuildinfo
+.DS_Store
