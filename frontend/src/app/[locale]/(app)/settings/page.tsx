@@ -5,15 +5,15 @@ import { useSearchParams } from "next/navigation";
 import { useLocale } from "next-intl";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Bell, ChevronRight, Download, Globe, Lock, Moon, RotateCcw, Shield, Sun, Trash2, User, UserCog, type LucideIcon,
+  ArrowLeft, Bell, ChevronRight, Download, Globe, Lock, LogOut, Moon, RotateCcw, Shield, Sun, Trash2, User, UserCog, type LucideIcon,
 } from "lucide-react";
-import { usePathname, useRouter } from "@/i18n/navigation";
+import { getPathname, usePathname, useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
 import { Field, Input, Modal, Select, Toggle } from "@/components/kit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { setPrivacy, useMe, usePrivacy } from "@/lib/api";
 import { meQuery } from "@/lib/api/server";
-import { changePassword, emailRegister, getProviders, USE_BACKEND } from "@/lib/backend";
+import { changePassword, emailRegister, getProviders, logout, USE_BACKEND } from "@/lib/backend";
 import { emailErrText, EMAIL_RE, MIN_PASSWORD } from "@/components/marketing/email-auth";
 import { ME_AGE, readPref, writePref } from "@/lib/api/social";
 import { useDb } from "@/mocks/db/store";
@@ -321,8 +321,15 @@ function AppearanceSection() {
 
 // ---------- Akkaunt ----------
 function AccountSection() {
+  const locale = useLocale();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
+
+  /** Full page load, so nothing cached for this user (queries, sockets) is left for the next one. */
+  const signOut = () => {
+    logout();
+    window.location.assign(getPathname({ href: "/login", locale }));
+  };
 
   const exportData = () => {
     const data: Record<string, unknown> = {};
@@ -353,6 +360,13 @@ function AccountSection() {
   return (
     <section>
       {USE_BACKEND && <LoginMethods />}
+      {USE_BACKEND && (
+        <div className={cn(card, "mb-4 py-1")}>
+          <button onClick={signOut} className="flex h-14 w-full items-center gap-3 px-4 text-left text-[15px] font-bold text-fg hover:bg-black/15">
+            <LogOut className="size-5 shrink-0" /> Hisobdan chiqish
+          </button>
+        </div>
+      )}
       <div className={cn(card, "py-1")}>
         {([
           [Download, "Ma’lumotlarni yuklab olish", exportData, false],

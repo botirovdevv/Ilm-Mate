@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Phone, Terminal } from "lucide-react";
-import { Link, useRouter } from "@/i18n/navigation";
+import { useLocale } from "next-intl";
+import { getPathname, Link, useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
 import { Field, Input } from "@/components/kit";
 import { useSession } from "@/lib/stores/session-store";
@@ -13,6 +14,7 @@ import {
   chooseUsername,
   DEV_LOGIN,
   getProviders,
+  getToken,
   loginWith,
   requestPhoneCode,
   type AuthSession,
@@ -138,6 +140,8 @@ export function UsernameStep({ session, onDone }: { session: AuthSession; onDone
  */
 export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
   const router = useRouter();
+  const locale = useLocale();
+  const [hadSession] = useState(() => !!getToken());
   const [providers, setProviders] = useState<Providers | null>(null);
   const [offline, setOffline] = useState(false);
   const [step, setStep] = useState<Step>("choose");
@@ -170,7 +174,9 @@ export function RealLogin({ mode = "login" }: { mode?: "login" | "register" }) {
       setStep("username");
       return;
     }
-    router.push("/home");
+    // Switching accounts: full page load, so nothing cached for the previous user (queries, sockets) survives.
+    if (hadSession) window.location.assign(getPathname({ href: "/home", locale }));
+    else router.push("/home");
   };
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);

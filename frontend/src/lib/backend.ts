@@ -84,14 +84,15 @@ async function request<T>(method: string, path: string, body?: unknown, token?: 
 export const getProviders = () => request<Providers>("GET", "/auth/providers");
 
 /**
- * Calls a login endpoint and stores the session. If already logged in, the backend links the new
- * identity to the current account instead of creating another one.
+ * Signs in with the chosen identity and stores the session, replacing any session left in this browser. The old token is
+ * deliberately not sent: with it the backend would link the identity to that account (409 if it belongs to another user,
+ * or on a shared computer attach one person's Google/Telegram to someone else's account).
  */
 export async function loginWith(
   method: "telegram" | "google" | "phone/verify" | "dev-login",
   body: unknown,
 ): Promise<AuthSession> {
-  const s = await request<AuthSession>("POST", `/auth/${method}`, body, method === "dev-login" ? null : getToken());
+  const s = await request<AuthSession>("POST", `/auth/${method}`, body);
   setSession(s);
   return s;
 }
