@@ -7,6 +7,7 @@ import { db, schema } from "../db/index.js";
 import type { RoomInfo, RoomMemberInfo, RoomMessage, RoomRole, RoomStatus, RoomType, RoomUser } from "../contract/events.js";
 import { emitToUser } from "../realtime/hub.js";
 import { HttpError } from "../notebooks/notebooks.js";
+import { isMinor } from "../social/privacy.js";
 import { lk, mediaToken, permissionFor } from "./livekit.js";
 import { TrackSource } from "livekit-server-sdk";
 
@@ -78,6 +79,7 @@ function toInfo(r: RoomRow, members: RoomMemberInfo[], host: RoomUser | undefine
     subjectId: r.subjectId,
     topic: r.topic,
     visibility: r.visibility,
+    approval: r.approval,
     capacity: r.capacity,
     scheduledAt: ms(r.scheduledAt),
     status: statusOf(r),
@@ -122,7 +124,9 @@ export async function listRooms(viewerId: string, scope: "all" | "mine"): Promis
     .where(
       and(
         isNull(R.closedAt),
-        scope === "mine" ? or(inArray(R.id, mine), eq(R.hostId, viewerId)) : or(eq(R.visibility, "public"), inArray(R.id, mine), eq(R.hostId, viewerId)),
+        scope === "mine"
+          ? or(inArray(R.id, mine), eq(R.hostId, viewerId))
+          : or(and(eq(R.visibility, "public"), eq(R.approval, "approved")), inArray(R.id, mine), eq(R.hostId, viewerId)),
       ),
     )
     .orderBy(desc(R.updatedAt))
@@ -141,6 +145,9 @@ export async function createRoom(
 ) {
   const open = await db.$count(R, and(eq(R.hostId, hostId), isNull(R.closedAt)));
   if (open >= 10) throw new HttpError(429, "too_many_rooms", { max: 10 });
+  const host = await db.query.users.findFirst({ where: eq(schema.users.id, hostId) });
+  const staff = host && ["moderator", "admin", "teacher"].includes(host.role);
+  const approval = p.visibility === "public" && host && !staff && isMinor(host) ? ("pending" as const) : ("approved" as const);
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       return await db.transaction(async (tx) => {
@@ -153,6 +160,7 @@ export async function createRoom(
             subjectId: p.subjectId,
             topic: p.topic || null,
             visibility: p.visibility,
+            approval,
             capacity: p.capacity,
             hostId,
             scheduledAt: p.scheduledAt ? new Date(p.scheduledAt) : null,

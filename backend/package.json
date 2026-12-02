@@ -24,7 +24,10 @@
     "smoke:teacher": "tsx scripts/smoke-teacher.ts",
     "smoke:tournaments": "tsx scripts/smoke-tournaments.ts",
     "smoke:moderation": "tsx scripts/smoke-moderation.ts",
-    "make-admin": "tsx scripts/make-admin.ts"
+    "make-admin": "tsx scripts/make-admin.ts",
+    "check:questions": "tsx scripts/check-questions.ts",
+    "smoke:safety": "tsx scripts/smoke-safety.ts",
+    "smoke:livequiz": "tsx scripts/smoke-livequiz.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
@@ -33,6 +36,7 @@
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",
     "glicko2": "^1.2.4",
+    "helmet": "^8.3.0",
     "jose": "^6.2.19",
     "jsonwebtoken": "^9.0.3",
     "livekit-server-sdk": "^2.20.1",
@@ -53,6 +57,7 @@
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "drizzle-kit": "^0.31.11",
+    "katex": "^0.19.1",
     "socket.io-client": "^4.8.4",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

@@ -20,6 +20,22 @@ export interface PublicQuestion {
   difficultyLabel: DifficultyLabel;
 }
 
+/**
+ * Content strategy (PRD §5.5): where a question comes from.
+ * verified = written or checked by teachers / moderators; ai = generated from a user's own source (never in rated
+ * duels); community = sent by a user and approved by a moderator.
+ */
+export type QuestionOrigin = "verified" | "ai" | "community";
+
+export interface QuestionSource {
+  origin: QuestionOrigin;
+  /** e.g. "CC BY 4.0", "Ilm-Mate". */
+  license: string;
+  /** Book / site / author the fact or problem is based on. */
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
 /** Full question, revealed after it closes (review). */
 export interface Question extends PublicQuestion {
   correctAnswer: string[]; // option ids, or the numeric/text value
@@ -28,6 +44,7 @@ export interface Question extends PublicQuestion {
   distractorNotes?: Record<string, string>;
   difficultyRating: number;
   avgTimeSec: number;
+  source?: QuestionSource;
 }
 
 export interface PlayerSummary {

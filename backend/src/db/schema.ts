@@ -36,6 +36,8 @@ export const users = pgTable("users", {
   email: text("email"),
   /** false until a user created by Telegram/Google/phone picks their own username (onboarding). */
   usernameSet: boolean("username_set").notNull().default(true),
+  /** Privacy settings (src/social/privacy.ts); null = defaults (stricter for minors / unknown age). */
+  privacy: jsonb("privacy").$type<Partial<import("../social/privacy.js").Privacy>>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   lastSeen: timestamp("last_seen", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -93,12 +95,19 @@ export const questions = pgTable(
     timesAnswered: integer("times_answered").notNull().default(0),
     timesCorrect: integer("times_correct").notNull().default(0),
     source: text("source").notNull().default("platform"),
+    // Content strategy (PRD §5.5): origin + licence + attribution of every question.
+    origin: text("origin", { enum: ["verified", "ai", "community"] }).notNull().default("verified"),
+    license: text("license").notNull().default("Ilm-Mate"),
+    sourceName: text("source_name"),
+    sourceUrl: text("source_url"),
+    reviewedBy: uuid("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
     authorId: uuid("author_id"),
     status: text("status", { enum: ["draft", "pending", "approved", "rejected", "archived"] }).notNull().default("approved"),
     reportCount: integer("report_count").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("questions_subject_idx").on(t.subjectId, t.status, t.difficultyRating)],
+  (t) => [index("questions_subject_idx").on(t.subjectId, t.status, t.difficultyRating), index("questions_author_idx").on(t.authorId)],
 );
 
 export const duels = pgTable("duels", {
@@ -182,15 +191,18 @@ export const reviewComments = pgTable("review_comments", {
 export const reports = pgTable("reports", {
   id: uuid("id").primaryKey().defaultRandom(),
   reporterId: uuid("reporter_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-  targetType: text("target_type", { enum: ["question", "user", "room", "message", "post", "comment"] }).notNull(),
+  targetType: text("target_type", { enum: ["question", "user", "room", "message", "room_message", "post", "comment"] }).notNull(),
   targetId: text("target_id").notNull(),
   reason: text("reason").notNull(),
+  category: text("category"),
+  /** high = child-safety category / keywords (src/moderation/moderation.ts severityOf()); sorted first in the queue. */
+  severity: text("severity", { enum: ["high", "normal"] }).notNull().default("normal"),
   status: text("status", { enum: ["open", "resolved", "rejected"] }).notNull().default("open"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   // Moderation queue (src/moderation/): who wrote the reported content (the user for user reports), a text
   // snapshot taken at report time (message / post text, recent chat lines), and how a moderator closed it.
   contentAuthorId: uuid("content_author_id").references(() => users.id, { onDelete: "set null" }),
-  snapshot: jsonb("snapshot").$type<{ text?: string; lines?: { text: string; at: number }[]; communitySlug?: string; postId?: string }>(),
+  snapshot: jsonb("snapshot").$type<{ text?: string; lines?: { text: string; at: number }[]; communitySlug?: string; postId?: string; roomCode?: string }>(),
   resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   action: text("action"),
@@ -542,3 +554,20 @@ export * from "./schema-moderation.js";
 
 // Email + password login: verified credentials + emailed verify/reset tokens (src/db/schema-email.ts)
 export * from "./schema-email.js";
+
+/** Finished Live Quiz sessions (src/livequiz/): who played, final scores. Live state itself is in memory. */
+export const liveQuizzes = pgTable(
+  "live_quizzes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pin: text("pin").notNull(),
+    hostId: uuid("host_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    subjectId: text("subject_id").notNull(),
+    questionIds: jsonb("question_ids").$type<string[]>().notNull(),
+    players: jsonb("players").$type<{ userId: string; nickname: string; score: number; rank: number; correct: number }[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("live_quizzes_host_idx").on(t.hostId, t.endedAt)],
+);

@@ -19,6 +19,9 @@ export interface MockUser {
   isMe?: boolean;
   /** Real mode: badges earned on the server (`/users/:username` → `badges`). Mock users have none (static catalogue). */
   badges?: { code: string; count: number; lastAt: number }[];
+  /** Real mode: the owner hides the profile from me (privacy "friends" / "private") or hides their ratings. */
+  privateProfile?: boolean;
+  ratingsHidden?: boolean;
 }
 
 export const REGIONS = ["Toshkent", "Samarqand", "Farg‘ona", "Andijon", "Namangan", "Buxoro", "Xorazm", "Qashqadaryo", "Surxondaryo", "Navoiy", "Jizzax", "Sirdaryo", "Qoraqalpog‘iston"];

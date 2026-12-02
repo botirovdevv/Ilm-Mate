@@ -1,4 +1,8 @@
 import type { Question, Subject } from "@/lib/types/domain";
+import { MATH_BANK } from "./bank/math";
+import { PHYSICS_BANK } from "./bank/physics";
+import { UZLANG_BANK } from "./bank/uzlang";
+import { HISTORY_BANK } from "./bank/history";
 
 export const SUBJECTS: Subject[] = [
   { id: "math", name: "Matematika", track: "DTM" },
@@ -122,10 +126,10 @@ export const HISTORY_QUESTIONS: Question[] = [
 ];
 
 export const QUESTIONS_BY_SUBJECT: Record<string, Question[]> = {
-  math: MATH_QUESTIONS,
-  physics: PHYSICS_QUESTIONS,
-  uzlang: UZLANG_QUESTIONS,
-  history: HISTORY_QUESTIONS,
+  math: [...MATH_QUESTIONS, ...MATH_BANK],
+  physics: [...PHYSICS_QUESTIONS, ...PHYSICS_BANK],
+  uzlang: [...UZLANG_QUESTIONS, ...UZLANG_BANK],
+  history: [...HISTORY_QUESTIONS, ...HISTORY_BANK],
 };
 
 export const ALL_QUESTIONS: Question[] = Object.values(QUESTIONS_BY_SUBJECT).flat();

@@ -8,6 +8,7 @@
 //   attempts (lazily on reads and in the sweep job). Correct answers are revealed only when the student has no
 //   attempts left or the due date has passed.
 // - Notifications (`assignment`): new assignment, due soon (job), graded (attempt scored), due-date summary to the teacher.
+import { isMinor } from "../social/privacy.js";
 import { randomInt } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
@@ -98,6 +99,8 @@ async function mustTeacher(userId: string) {
 export async function enableTeacher(userId: string): Promise<{ role: UserRow["role"] }> {
   const u = await mustUser(userId);
   if (u.role === "bot") throw new HttpError(403, "forbidden");
+  // Teachers see full answer keys (/teacher/questions): only adults (birth year set, 18+) may switch.
+  if (u.role === "student" && isMinor(u)) throw new HttpError(403, "adult_only");
   if (u.role === "student") await db.update(users).set({ role: "teacher" }).where(eq(users.id, userId));
   return { role: u.role === "student" ? "teacher" : u.role };
 }

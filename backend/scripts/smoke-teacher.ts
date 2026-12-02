@@ -78,6 +78,8 @@ async function main() {
   let r = await RT.post("/classes", { name: "Smoke 9-A", subjectId: "math" });
   check(r.status === 403 && r.body.error === "not_teacher", "student can't create a class (403 not_teacher)");
   check((await rest().post("/teacher/enable")).status === 401, "enable needs a JWT");
+  check((await RT.post("/teacher/enable")).body.error === "adult_only", "enable refused without an adult birth year");
+  check((await RT.patch("/me", { birthYear: 1990 })).status === 200, "teacher sets birth year");
   r = await RT.post("/teacher/enable");
   check(r.status === 200 && r.body.role === "teacher", "POST /teacher/enable → teacher");
   check((await RT.post("/teacher/enable")).body.role === "teacher", "enable is idempotent");

@@ -4,6 +4,7 @@
 import { and, count, desc, eq, gte, ilike, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
 import type {
+  ModPendingRoom,
   AdminStats,
   AdminUserRow,
   IntegrityReason,
@@ -97,6 +98,15 @@ async function audit(actorId: string | null, action: string, targetType: string,
 
 // ---------------------------------------------------------------- reports (any user)
 
+const HIGH_CATEGORIES = new Set(["harassment", "sexual", "selfharm", "threat"]);
+// Uzbek (Latin + Cyrillic), Russian and English words that point to bullying, sexual content, threats or self-harm.
+const HIGH_WORDS =
+  /(haqorat|bezori|tahqir|kamsit|jinsiy|behayo|yalang|18\+|tahdid|o[‘'`ʻ]?ldir|joniga|o[‘'`ʻ]?zini|pornograf|шантаж|угрож|угроз|убь|секс|порн|голы|оскорб|травл|суицид|самоуб|harass|bully|sexual|nude|porn|threat|kill|suicide|self.?harm|groom)/i;
+
+export function severityOf(p: { category?: string; reason: string }): "high" | "normal" {
+  return (p.category && HIGH_CATEGORIES.has(p.category)) || HIGH_WORDS.test(p.reason) ? "high" : "normal";
+}
+
 const recentReports = new Map<string, number[]>();
 function rateLimit(userId: string) {
   const now = Date.now();
@@ -162,6 +172,17 @@ export async function createReport(reporterId: string, p: ReportPayload): Promis
       snapshot = { text: m!.text };
       break;
     }
+    case "room_message": {
+      if (!isUuid(targetId)) fail(404, "not_found");
+      const m = await db.query.roomMessages.findFirst({ where: eq(schema.roomMessages.id, targetId) });
+      // Only someone who is or was in the room could see the message.
+      const member = m ? await db.query.roomMembers.findFirst({ where: and(eq(schema.roomMembers.roomId, m.roomId), eq(schema.roomMembers.userId, reporterId)) }) : undefined;
+      if (!m || !member) fail(404, "not_found");
+      const room = await db.query.rooms.findFirst({ where: eq(schema.rooms.id, m!.roomId) });
+      authorId = m!.userId;
+      snapshot = { text: m!.text, roomCode: room?.code };
+      break;
+    }
     case "post": {
       if (!isUuid(targetId)) fail(404, "not_found");
       const post = await db.query.communityPosts.findFirst({ where: eq(schema.communityPosts.id, targetId) });
@@ -190,10 +211,16 @@ export async function createReport(reporterId: string, p: ReportPayload): Promis
   if (dup) return { id: dup.id, duplicate: true };
   rateLimit(reporterId);
 
+  const severity = severityOf(p);
   const [row] = await db
     .insert(R)
-    .values({ reporterId, targetType: p.targetType, targetId, reason: p.reason.trim(), contentAuthorId: authorId, snapshot })
+    .values({ reporterId, targetType: p.targetType, targetId, reason: p.reason.trim(), category: p.category ?? null, severity, contentAuthorId: authorId, snapshot })
     .returning();
+  // Child-safety reports must be seen fast (PRD §5.4): every moderator / admin gets a notification.
+  if (severity === "high") {
+    const staff = await db.select({ id: schema.users.id }).from(schema.users).where(inArray(schema.users.role, ["moderator", "admin"]));
+    await Promise.all(staff.filter((u) => u.id !== reporterId).map((u) => notify({ userId: u.id, kind: "moderation", text: "Shoshilinch shikoyat: tezda ko‘rib chiqing", href: "/mod" })));
+  }
   if (p.targetType === "question") {
     await db.update(schema.questions).set({ reportCount: sql`${schema.questions.reportCount} + 1` }).where(eq(schema.questions.id, targetId));
   }
@@ -203,12 +230,45 @@ export async function createReport(reporterId: string, p: ReportPayload): Promis
 // ---------------------------------------------------------------- queue reads
 
 export async function summary(): Promise<ModSummary> {
-  const [[r], [f], [p]] = await Promise.all([
+  const [[r], [f], [p], [rm], [u]] = await Promise.all([
     db.select({ n: sql<number>`count(distinct (${R.targetType}, ${R.targetId}))::int` }).from(R).where(eq(R.status, "open")),
     db.select({ n: count() }).from(DP).where(and(eq(DP.suspicious, true), notReviewed())),
     db.select({ n: count() }).from(schema.questions).where(eq(schema.questions.status, "pending")),
+    db.select({ n: count() }).from(schema.rooms).where(and(eq(schema.rooms.approval, "pending"), isNull(schema.rooms.closedAt))),
+    db.select({ n: sql<number>`count(distinct (${R.targetType}, ${R.targetId}))::int` }).from(R).where(and(eq(R.status, "open"), eq(R.severity, "high"))),
   ]);
-  return { reports: Number(r.n), flagged: Number(f.n), pending: Number(p.n) };
+  return { reports: Number(r.n), flagged: Number(f.n), pending: Number(p.n), rooms: Number(rm.n), urgent: Number(u.n) };
+}
+
+// ---------------------------------------------------------------- open-room approval (PRD §5.4)
+
+export async function listPendingRooms(limit: number): Promise<ModPendingRoom[]> {
+  const rows = await db
+    .select()
+    .from(schema.rooms)
+    .where(and(eq(schema.rooms.approval, "pending"), isNull(schema.rooms.closedAt)))
+    .orderBy(schema.rooms.createdAt)
+    .limit(limit);
+  const refs = await userRefs(rows.map((r) => r.hostId));
+  return rows
+    .filter((r) => refs.has(r.hostId))
+    .map((r) => ({ code: r.code, name: r.name, type: r.type, subjectId: r.subjectId, topic: r.topic, host: refs.get(r.hostId)!, createdAt: r.createdAt.getTime() }));
+}
+
+export async function decideRoom(actorId: string, code: string, approve: boolean) {
+  const [row] = await db
+    .update(schema.rooms)
+    .set({ approval: approve ? "approved" : "rejected", updatedAt: new Date() })
+    .where(and(eq(schema.rooms.code, code.toUpperCase()), eq(schema.rooms.approval, "pending")))
+    .returning();
+  if (!row) fail(404, "not_pending");
+  await audit(actorId, approve ? "room.approve" : "room.reject", "room", row!.code, row!.hostId, { name: row!.name });
+  await notify({
+    userId: row!.hostId,
+    kind: "moderation",
+    text: approve ? `“${row!.name}” xonasi tasdiqlandi va ro‘yxatda ko‘rinadi` : `“${row!.name}” xonasi ochiq ro‘yxatga qo‘yilmadi (faqat kod orqali kirish mumkin)`,
+    href: `/rooms/${row!.code}`,
+  });
 }
 
 const keyOf = (r: { targetType: string; targetId: string }) => `${r.targetType}:${r.targetId}`;
@@ -227,7 +287,9 @@ export async function listReports(opts: { status: "open" | "all"; limit: number 
     groups.set(k, [...(groups.get(k) ?? []), r]);
   }
   let list = [...groups.values()];
-  if (opts.status === "open") list.sort((a, b) => b.length - a.length || b[0].createdAt.getTime() - a[0].createdAt.getTime());
+  // Open queue: high severity first, then most reported, then the one waiting longest.
+  const high = (g: ReportRow[]) => (g.some((r) => r.severity === "high") ? 1 : 0);
+  if (opts.status === "open") list.sort((a, b) => high(b) - high(a) || b.length - a.length || a[a.length - 1].createdAt.getTime() - b[b.length - 1].createdAt.getTime());
   list = list.slice(0, opts.limit);
 
   const questionIds = list.filter((g) => g[0].targetType === "question").map((g) => g[0].targetId);
@@ -253,6 +315,7 @@ export async function listReports(opts: { status: "open" | "all"; limit: number 
       targetType: latest.targetType,
       targetId: latest.targetId,
       status,
+      severity: g.some((r) => r.severity === "high") ? "high" : "normal",
       count: g.length,
       reasons: [...reasons].map(([reason, n]) => ({ reason, count: n })).sort((a, b) => b.count - a.count),
       reporters,
@@ -275,6 +338,7 @@ export async function listReports(opts: { status: "open" | "all"; limit: number 
 
 function hrefOf(type: ReportTargetType, id: string, user: ModUserRef | null, snap: ReportRow["snapshot"]) {
   if (type === "room") return `/rooms/${id}`;
+  if (type === "room_message" && snap?.roomCode) return `/rooms/${snap.roomCode}`;
   if ((type === "post" || type === "comment") && snap?.communitySlug) return `/c/${snap.communitySlug}`;
   if (user) return `/profile/${user.username}`;
   return undefined;
@@ -300,6 +364,10 @@ async function removedTargets(reps: ReportRow[]) {
   if (msgs.length) for (const r of await db.select({ id: schema.messages.id, text: schema.messages.text }).from(schema.messages).where(inArray(schema.messages.id, msgs))) {
     if (r.text === REMOVED_MESSAGE) out.add(`message:${r.id}`);
   }
+  const roomMsgs = ids("room_message");
+  if (roomMsgs.length) for (const r of await db.select({ id: schema.roomMessages.id, text: schema.roomMessages.text }).from(schema.roomMessages).where(inArray(schema.roomMessages.id, roomMsgs))) {
+    if (r.text === REMOVED_MESSAGE) out.add(`room_message:${r.id}`);
+  }
   const rooms = ids("room");
   if (rooms.length) for (const r of await db.select({ code: schema.rooms.code, closedAt: schema.rooms.closedAt }).from(schema.rooms).where(inArray(schema.rooms.code, rooms))) {
     if (r.closedAt) out.add(`room:${r.code}`);
@@ -324,6 +392,9 @@ async function removeContent(actorId: string, type: ReportTargetType, id: string
       return;
     case "message":
       await db.update(schema.messages).set({ text: REMOVED_MESSAGE, challenge: null }).where(eq(schema.messages.id, id));
+      return;
+    case "room_message":
+      await db.update(schema.roomMessages).set({ text: REMOVED_MESSAGE }).where(eq(schema.roomMessages.id, id));
       return;
     case "room": {
       // Same as the host closing it: everyone leaves, the LiveKit room is deleted, members get room.updated.
@@ -538,17 +609,53 @@ export async function listPending(limit: number): Promise<ModPendingQuestion[]> 
     at: q.createdAt.getTime(),
     options: q.options,
     correctAnswer: q.correctAnswer,
+    explanation: q.explanation,
+    difficultyLabel: q.difficultyLabel as ModPendingQuestion["difficultyLabel"],
+    origin: q.origin,
+    license: q.license,
+    sourceName: q.sourceName,
+    sourceUrl: q.sourceUrl,
   }));
 }
 
-export async function decideQuestion(actorId: string, id: string, approve: boolean) {
+const LETTERS = ["a", "b", "c", "d"];
+
+/** Approve (optionally fixing the text first) or reject a pending question; the author is notified. */
+export async function decideQuestion(
+  actorId: string,
+  id: string,
+  approve: boolean,
+  opts: { note?: string; edit?: { stem?: string; options?: string[]; correct?: number; explanation?: string; topic?: string } } = {},
+) {
+  const e = opts.edit ?? {};
   const [row] = await db
     .update(schema.questions)
-    .set({ status: approve ? "approved" : "rejected" })
+    .set({
+      status: approve ? "approved" : "rejected",
+      reviewedBy: actorId,
+      reviewedAt: new Date(),
+      ...(approve && e.stem ? { stem: e.stem } : {}),
+      ...(approve && e.topic ? { topic: e.topic } : {}),
+      ...(approve && e.explanation ? { explanation: e.explanation } : {}),
+      ...(approve && e.options ? { options: e.options.map((text, i) => ({ id: LETTERS[i], text })) } : {}),
+      ...(approve && e.correct !== undefined ? { correctAnswer: [LETTERS[e.correct]] } : {}),
+    })
     .where(and(eq(schema.questions.id, id), eq(schema.questions.status, "pending")))
     .returning();
   if (!row) fail(404, "not_pending");
-  await audit(actorId, approve ? "question.approve" : "question.reject", "question", id, row.authorId ?? null);
+  await audit(actorId, approve ? "question.approve" : "question.reject", "question", id, row.authorId ?? null, {
+    ...(opts.note ? { note: opts.note } : {}),
+    ...(Object.keys(e).length ? { edited: Object.keys(e) } : {}),
+  });
+  if (row.authorId) {
+    const short = row.stem.length > 60 ? `${row.stem.slice(0, 57)}…` : row.stem;
+    await notify({
+      userId: row.authorId,
+      kind: "moderation",
+      text: approve ? `Savolingiz tasdiqlandi va duellarga qo‘shildi: “${short}”` : `Savolingiz rad etildi: “${short}”${opts.note ? ` — ${opts.note}` : ""}`,
+      href: "/questions/new?tab=mine",
+    });
+  }
 }
 
 // ---------------------------------------------------------------- audit log

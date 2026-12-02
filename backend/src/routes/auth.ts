@@ -1,4 +1,4 @@
-// Login endpoints (PRD §2.2), mounted at /api/auth. Methods: dev-login, Telegram, Google, phone OTP, email + password. Every method returns the same 30-day JWT as dev-login.
+// Login endpoints (PRD §2.2), mounted at /api/auth. Methods: dev-login, Telegram, Google, phone OTP, email + password. Every method returns the same 14-day JWT as dev-login.
 // Response: { token, user, isNew, needsUsername }. A request that already carries a valid Bearer token
 // links the new identity to that user instead of creating another account.
 import { Router, type Request, type Response } from "express";
@@ -64,6 +64,10 @@ auth.post(
     let user = await db.query.users.findFirst({ where: eq(schema.users.username, username) });
     if (!user) user = await createUser({ username, name: body.name ?? username, region: body.region, usernameSet: true });
     if (user.role === "bot") return res.status(403).json({ error: "reserved" });
+    // Never a shortcut into a real account: accounts with a real login method (Telegram, Google, phone, email) are refused.
+    if (user.telegramId || user.googleSub || user.phone || (await emailLoginOf(user.id))) {
+      return res.status(403).json({ error: "reserved" });
+    }
     res.json(await session(user, false));
   }),
 );

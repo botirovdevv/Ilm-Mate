@@ -1,7 +1,7 @@
 // Real-time contract — PRD §9.3. Channel `duel:<id>`.
 // This file is the single source of truth agreed with the backend.
 
-import type { DifficultyLabel, DuelMode, PlayerSummary, PublicQuestion, Question } from "./domain";
+import type { DifficultyLabel, DuelMode, PlayerSummary, PublicQuestion, Question, QuestionOrigin } from "./domain";
 
 export interface QueueJoinPayload {
   subjectId: string;
@@ -607,6 +607,8 @@ export interface RoomInfo {
   subjectId: string;
   topic: string | null;
   visibility: RoomVisibility;
+  /** Public rooms by minors wait for a moderator (`pending`) before they are listed; `rejected` = stays unlisted. */
+  approval: "approved" | "pending" | "rejected";
   capacity: number;
   /** Epoch ms or null. */
   scheduledAt: number | null;
@@ -1119,14 +1121,18 @@ export interface ClientToServerEvents {
 
 /** `users.role`. moderator / admin see the moderation queue; only admin changes roles. */
 export type PlatformRole = "student" | "teacher" | "moderator" | "admin";
-export type ReportTargetType = "question" | "user" | "room" | "message" | "post" | "comment";
+export type ReportTargetType = "question" | "user" | "room" | "message" | "room_message" | "post" | "comment";
+/** Why it is reported. harassment / sexual / selfharm / threat are child-safety categories → `severity: "high"` (top of the queue). */
+export type ReportCategory = "spam" | "harassment" | "sexual" | "selfharm" | "threat" | "cheating" | "wrong_answer" | "other";
+export type ReportSeverity = "high" | "normal";
 export type ReportStatus = "open" | "resolved" | "rejected";
 
-/** POST /reports. `targetId`: question id, user id / username, room code / id, message / post / comment id. */
+/** POST /reports. `targetId`: question id, user id / username, room code / id, message / room message / post / comment id. */
 export interface ReportPayload {
   targetType: ReportTargetType;
   targetId: string;
   reason: string;
+  category?: ReportCategory;
   /** User report sent from a chat: the server snapshots that user's recent messages to the reporter. */
   context?: "chat";
 }
@@ -1155,6 +1161,8 @@ export interface ModReportItem {
   targetId: string;
   /** open while any report on the target is open; otherwise how the last one was closed. */
   status: ReportStatus;
+  /** high = a child-safety category or keywords in the reason; listed first. */
+  severity: ReportSeverity;
   count: number;
   reasons: { reason: string; count: number }[];
   /** Up to 5, newest first. */
@@ -1210,12 +1218,75 @@ export interface ModPendingQuestion {
   at: number;
   options: { id: string; text: string }[];
   correctAnswer: string[];
+  explanation: string;
+  difficultyLabel: DifficultyLabel;
+  /** Content strategy (PRD §5.5): origin, licence, attribution. */
+  origin: QuestionOrigin;
+  license: string;
+  sourceName: string | null;
+  sourceUrl: string | null;
+}
+
+/** POST /mod/questions/:id. approve may fix the text first (`edit`). */
+export interface ModQuestionDecision {
+  action: "approve" | "reject";
+  note?: string;
+  edit?: Partial<Pick<QuestionSubmitPayload, "stem" | "options" | "correct" | "explanation" | "topic">>;
+}
+
+// ---------- Community questions (PRD §5.5) ----------
+export type QuestionLicense = "CC BY 4.0" | "CC BY-SA 4.0" | "Public domain" | "Ilm-Mate";
+
+/** POST /questions — a user sends a question; it waits for a moderator (`pending`). */
+export interface QuestionSubmitPayload {
+  subjectId: string;
+  topic: string;
+  stem: string;
+  /** Exactly 4 options. */
+  options: string[];
+  /** Index of the correct option (0–3). */
+  correct: number;
+  explanation: string;
+  difficulty: DifficultyLabel;
+  /** "My own work" = CC BY 4.0 with the author's username. */
+  license: QuestionLicense;
+  sourceName?: string;
+  sourceUrl?: string;
+}
+
+/** GET /questions/mine */
+export interface MyQuestion {
+  id: string;
+  subjectId: string;
+  topic: string;
+  stem: string;
+  status: "pending" | "approved" | "rejected" | "archived" | "draft";
+  origin: QuestionOrigin;
+  license: string;
+  createdAt: number;
+  timesAnswered: number;
+  timesCorrect: number;
 }
 
 export interface ModSummary {
   reports: number;
   flagged: number;
   pending: number;
+  /** Public rooms waiting for approval. */
+  rooms: number;
+  /** Open high-severity (child-safety) report targets. */
+  urgent: number;
+}
+
+/** GET /mod/rooms — a public room waiting for approval. */
+export interface ModPendingRoom {
+  code: string;
+  name: string;
+  type: RoomType;
+  subjectId: string;
+  topic: string | null;
+  host: ModUserRef;
+  createdAt: number;
 }
 
 export type ModReportAction = "dismiss" | "remove" | "warn" | "ban";
@@ -1304,4 +1375,101 @@ export interface TournamentInfo {
 export interface TournamentCreatePayload {
   /** The teacher of this class creates a class tournament (its students get a `tournament` notification). */
   classId?: string;
+}
+
+// ---------- Live Quiz (Kahoot-style, host-led) — REST /api/live + Socket.IO `lq.*` ----------
+// A logged-in host (usually a teacher) opens a session from the question bank and shows the 6-digit PIN on a big
+// screen. Players (logged in) join with the PIN and a nickname. The host starts and advances; the server owns the
+// question timer and scoring: correct = round(1000 · (1 − t / 2T)) + streak bonus (100 per correct in a row after
+// the first, max 500). Flow: lobby → question → reveal (answer counts) → leaderboard → … → ended (podium).
+// Every change pushes `lq.state` to each participant from their own perspective.
+
+export type LiveQuizPhase = "lobby" | "question" | "reveal" | "leaderboard" | "ended";
+
+export interface LiveQuizPlayer {
+  id: string;
+  nickname: string;
+  avatarColor: string;
+  score: number;
+  /** 1-based, ties share a rank. */
+  rank: number;
+  /** Correct answers in a row. */
+  streak: number;
+  correct: number;
+  /** Answered the current question (question phase). */
+  answered: boolean;
+}
+
+export interface LiveQuizMe {
+  id: string;
+  nickname: string;
+  score: number;
+  rank: number;
+  streak: number;
+  correct: number;
+  /** My answer to the current question (option id) or null. */
+  answer: string | null;
+  /** After the reveal: was it correct, points earned for it. */
+  lastCorrect: boolean | null;
+  lastPoints: number;
+}
+
+export interface LiveQuizState {
+  pin: string;
+  title: string;
+  subjectId: string;
+  phase: LiveQuizPhase;
+  host: { id: string; username: string; name: string; avatarColor: string };
+  isHost: boolean;
+  playerCount: number;
+  /** lobby: everyone (join order); leaderboard: top 5; ended: everyone for the host, top 5 for players. */
+  players: LiveQuizPlayer[];
+  /** 0-based index of the current question; -1 in the lobby. */
+  index: number;
+  total: number;
+  timeSec: number;
+  /** question / reveal: the current question (never with the answer during `question`). */
+  question: PublicQuestion | null;
+  /** question phase: server deadline (epoch ms). */
+  endsAt: number | null;
+  answeredCount: number;
+  /** null for the host. */
+  me: LiveQuizMe | null;
+  /** reveal and later: correct option ids, how many picked each option, the explanation. */
+  reveal: { correct: string[]; counts: Record<string, number>; explanation: string } | null;
+  /** ended: top 3. */
+  podium: LiveQuizPlayer[];
+  /** Server clock, to correct the client's timer. */
+  serverNow: number;
+}
+
+/** POST /api/live */
+export interface LiveQuizCreatePayload {
+  subjectId: string;
+  /** 5–20 questions. */
+  count: number;
+  /** Seconds per question: 10, 20 or 30. */
+  timeSec: number;
+  topic?: string;
+  title?: string;
+}
+
+/** POST /api/live/:pin/join */
+export interface LiveQuizJoinPayload {
+  nickname: string;
+}
+
+export type LiveQuizHostAction = "start" | "next" | "end" | "kick";
+
+export interface ServerToClientEvents {
+  "lq.state": (p: LiveQuizState) => void;
+  /** The host removed me (or ended the session before I joined). */
+  "lq.kicked": (p: { pin: string }) => void;
+}
+
+export interface ClientToServerEvents {
+  /** Open the session screen: re-sends `lq.state` (refresh-safe). */
+  "lq.watch": (p: { pin: string }) => void;
+  "lq.answer": (p: { pin: string; index: number; optionId: string }) => void;
+  "lq.host": (p: { pin: string; action: LiveQuizHostAction; playerId?: string }) => void;
 }
