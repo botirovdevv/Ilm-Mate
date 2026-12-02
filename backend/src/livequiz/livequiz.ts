@@ -15,7 +15,7 @@ const MAX_PLAYERS = 100;
 const ENDED_TTL_MS = 30 * 60_000;
 const MAX_LIFETIME_MS = 4 * 3600_000;
 const GRACE_MS = 600;
-const SUBJECT_TITLE: Record<string, string> = { math: "Matematika", physics: "Fizika", uzlang: "Ona tili", history: "Tarix" };
+import { SUBJECT_NAMES as SUBJECT_TITLE } from "../lib/subjects.js";
 
 // Words a nickname may not contain (Uzbek / Russian / English, lower-case, apostrophes stripped).
 const BAD_WORDS = ["jalab", "qanjiq", "suka", "blyat", "bly", "xuy", "hui", "pizd", "eblan", "dolboyob", "fuck", "shit", "bitch", "dick", "porn", "sex", "nigg", "gandon", "mudak", "skay"];

@@ -1,7 +1,7 @@
 // Teacher classes and assignments (PRD §8.8). Re-exported from schema.ts so drizzle-kit and `db.query` see these tables.
 // Logic: src/teacher/teacher.ts. An assignment stores a snapshot of its questions (bank picks or a notebook quiz),
 // so later edits to the bank / notebook never change a set students already answered.
-import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import type { Question } from "../contract/domain.js";
 import { users } from "./schema.js";
 
@@ -98,4 +98,28 @@ export const assignmentAnswers = pgTable(
     timeMs: integer("time_ms").notNull(),
   },
   (t) => [primaryKey({ columns: [t.attemptId, t.index] })],
+);
+
+/** Teacher-run duel between two students of a class (src/teacher/class-duels.ts). */
+export const classDuels = pgTable(
+  "class_duels",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    classId: uuid("class_id").notNull().references(() => classes.id, { onDelete: "cascade" }),
+    teacherId: uuid("teacher_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    aId: uuid("a_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    bId: uuid("b_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    subjectId: text("subject_id").notNull(),
+    mode: text("mode").notNull(),
+    rated: boolean("rated").notNull().default(false),
+    status: text("status", { enum: ["pending", "live", "finished", "aborted", "expired", "cancelled"] }).notNull().default("pending"),
+    duelId: uuid("duel_id"),
+    scoreA: doublePrecision("score_a"),
+    scoreB: doublePrecision("score_b"),
+    winnerId: uuid("winner_id"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (t) => [index("class_duels_class_idx").on(t.classId, t.createdAt), index("class_duels_a_idx").on(t.aId), index("class_duels_b_idx").on(t.bId)],
 );

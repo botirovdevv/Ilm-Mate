@@ -270,7 +270,8 @@ export type NotificationKind =
   | "community"
   | "assignment"
   | "tournament"
-  | "moderation";
+  | "moderation"
+  | "class_duel";
 
 export interface AppNotification {
   id: string;
@@ -373,8 +374,9 @@ export interface NotebookSourceInfo {
 export interface NotebookQuizInfo {
   id: string;
   title: string;
-  /** "ai" = generated from the notebook's sources; "bank" = platform questions of the subject (no AI key / AI failed). */
-  source: "ai" | "bank";
+  /** "ai" = generated from the notebook's sources; "bank" = platform questions of the subject (no AI key / AI failed);
+   *  "mixed" = AI questions topped up with bank questions because the model returned fewer than asked. */
+  source: "ai" | "bank" | "mixed";
   level: DifficultyLabel | null;
   questions: Question[];
   createdAt: number;
@@ -1252,6 +1254,32 @@ export interface QuestionSubmitPayload {
   license: QuestionLicense;
   sourceName?: string;
   sourceUrl?: string;
+  /** Drafted with "AI bilan yaratish" (and edited by the user): stored with origin "ai" until a moderator approves it,
+   *  which turns it into "community" (a human checked it). */
+  aiAssisted?: boolean;
+}
+
+/** POST /questions/ai-draft — AI drafts to edit and send with POST /questions (nothing is stored). */
+export interface QuestionDraftPayload {
+  subjectId: string;
+  topic?: string;
+  difficulty?: DifficultyLabel;
+  /** 1–10 */
+  count: number;
+  /** Optional text the questions must be based on (else the model writes from the subject + topic). */
+  sourceText?: string;
+}
+
+export interface QuestionDraft {
+  topic: string;
+  stem: string;
+  options: string[];
+  correct: number;
+  explanation: string;
+}
+
+export interface QuestionDraftResponse {
+  drafts: QuestionDraft[];
 }
 
 /** GET /questions/mine */
@@ -1472,4 +1500,64 @@ export interface ClientToServerEvents {
   "lq.watch": (p: { pin: string }) => void;
   "lq.answer": (p: { pin: string; index: number; optionId: string }) => void;
   "lq.host": (p: { pin: string; action: LiveQuizHostAction; playerId?: string }) => void;
+}
+
+// ---------- Teacher-run class duels — REST /api/classes/:id/matches + Socket.IO `classduel.*` ----------
+// The class teacher pairs two students (or "pair everyone" by rating). Both get a `class_duel` notification and open
+// `/duel/live?classMatch=<id>`, which sends `classduel.ready`. When both are ready the server starts a normal live duel
+// (source "class"; `match.found` as usual). The teacher watches every pair's live score with GET …/matches.
+// A pending pair expires after 10 minutes. Each student has at most one pending/live class duel.
+
+export type ClassMatchStatus = "pending" | "live" | "finished" | "aborted" | "expired" | "cancelled";
+
+export interface ClassMatchSide {
+  user: ClassUser;
+  /** On the waiting screen right now (pending only). */
+  ready: boolean;
+  /** Live / final score; null before the duel starts. */
+  score: number | null;
+  /** Question the student is on (0-based, live only). */
+  index: number | null;
+  done: boolean;
+}
+
+export interface ClassMatchInfo {
+  id: string;
+  classId: string;
+  className: string;
+  subjectId: string;
+  mode: DuelMode;
+  rated: boolean;
+  status: ClassMatchStatus;
+  a: ClassMatchSide;
+  b: ClassMatchSide;
+  /** Set once the duel started (→ `/duel/:id/result` when finished). */
+  duelId: string | null;
+  totalQuestions: number;
+  winnerId: string | null;
+  createdAt: number;
+  expiresAt: number;
+}
+
+/** POST /classes/:id/matches (teacher): explicit `pairs` (user ids or usernames) or `auto` = all students by rating. */
+export interface ClassMatchCreatePayload {
+  pairs?: { a: string; b: string }[];
+  auto?: boolean;
+  /** Defaults to the class subject. */
+  subjectId?: string;
+  mode: DuelMode;
+  rated?: boolean;
+}
+
+export type ClassMatchErrorReason = "not_found" | "not_yours" | "expired" | "cancelled" | "finished" | "busy";
+
+export interface ServerToClientEvents {
+  /** A class duel I'm in (or teach) changed: the other student got ready / it started / ended / was cancelled. */
+  "classduel.update": (p: ClassMatchInfo) => void;
+  "classduel.error": (p: { matchId: string; reason: ClassMatchErrorReason }) => void;
+}
+
+export interface ClientToServerEvents {
+  /** I'm on the waiting screen of this class duel (refresh-safe; re-syncs a running duel). */
+  "classduel.ready": (p: { matchId: string }) => void;
 }

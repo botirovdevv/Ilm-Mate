@@ -23,7 +23,7 @@ import {
 } from "../rooms/rooms.js";
 import { wrap } from "./wrap.js";
 
-const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+import { SUBJECTS } from "../lib/subjects.js";
 const TYPES = ["focus", "lesson", "quiz", "coop", "free"] as const;
 
 /** wrap() + HttpError → status + `{ error, ...extra }`. */

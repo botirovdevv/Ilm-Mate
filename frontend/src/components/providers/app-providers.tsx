@@ -9,6 +9,7 @@ import { meQuery } from "@/lib/api/server";
 import { getQueryClient } from "@/lib/query-client";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
+import { SocialLive } from "@/components/shell/social-live";
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(getQueryClient);
@@ -26,7 +27,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         {children}
-        <Toaster position="top-center" />
+        <Toaster position="top-right" closeButton />
+        <SocialLive />
       </TooltipProvider>
     </QueryClientProvider>
   );

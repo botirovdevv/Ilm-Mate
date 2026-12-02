@@ -6,7 +6,8 @@ import path from "node:path";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db, pool, schema } from "../db/index.js";
 import { config } from "../config.js";
-import { aiEnabled, answerFromPassages, embedTexts, generateQuiz } from "../ai/openai.js";
+import { aiEnabled, answerFromPassages, embedTexts } from "../ai/openai.js";
+import { buildQuiz } from "../ai/quiz.js";
 import { toFull } from "../realtime/data.js";
 import { friendIds } from "../routes/social.js";
 import { chunkText, extract, ExtractError, type Extracted } from "./extract.js";
@@ -35,8 +36,8 @@ type QuizRow = typeof Q.$inferSelect;
 export const MB = 1024 * 1024;
 export const uploadRoot = path.resolve(config.UPLOAD_DIR);
 export const filePathOf = (rel: string) => path.join(uploadRoot, rel);
-export const SUBJECT_COLORS: Record<string, string> = { math: "#79c04a", physics: "#6aa6ff", uzlang: "#e3a540", history: "#c58af9" };
-const SUBJECT_NAMES: Record<string, string> = { math: "Matematika", physics: "Fizika", uzlang: "Ona tili", history: "Tarix" };
+export { SUBJECT_COLORS } from "../lib/subjects.js";
+import { SUBJECT_NAMES } from "../lib/subjects.js";
 
 export const NO_INFO = "Yuklangan materiallarda bu haqida ma’lumot yo‘q.";
 export const NO_SOURCES = "Hech qaysi manba hisobga olinmagan. Chap paneldan kamida bitta manbani belgilang.";
@@ -395,14 +396,14 @@ function fallbackAnswer(citations: NotebookCitation[], kind: NotebookAskKind, tu
 
 // ---------- Quiz ----------
 
-/** Up to ~12k chars spread evenly over the included sources' chunks (the AI prompt budget). */
+/** Up to ~24k chars spread evenly over the included sources' chunks (the AI prompt budget). */
 async function quizSourceText(notebookId: string) {
   const { rows } = await pool.query<{ text: string }>(
     `SELECT c.text FROM notebook_chunks c JOIN notebook_sources s ON s.id = c.source_id
      WHERE c.notebook_id = $1 AND s.included AND s.status = 'ready' ORDER BY s.created_at, s.id, c.idx`,
     [notebookId],
   );
-  const budget = 12_000;
+  const budget = 24_000;
   const total = rows.reduce((n, r) => n + r.text.length, 0);
   if (total <= budget) return rows.map((r) => r.text).join("\n\n");
   const step = total / budget;
@@ -423,43 +424,16 @@ export async function makeQuiz(nb: NotebookRow, count: number, level?: Difficult
   if (!inc?.n) throw new HttpError(409, "no_sources");
 
   const id = randomUUID();
-  let source: "ai" | "bank" = "ai";
-  let questions: Question[] = [];
-  if (aiEnabled()) {
-    try {
-      const generated = await generateQuiz(await quizSourceText(nb.id), count, SUBJECT_NAMES[nb.subjectId] ?? nb.subjectId, level);
-      questions = generated.map((g, i) => {
-        const letters = ["a", "b", "c", "d"];
-        return {
-          id: `nbq-${id.slice(0, 8)}-${i + 1}`,
-          type: "mcq",
-          stem: g.stem,
-          options: g.options.map((text, k) => ({ id: letters[k], text: String(text) })),
-          topic: g.topic || nb.title,
-          difficultyLabel: level ?? "medium",
-          correctAnswer: [letters[g.correct]],
-          explanation: g.explanation ?? "",
-          difficultyRating: { easy: 1000, medium: 1200, hard: 1450 }[level ?? "medium"],
-          avgTimeSec: 45,
-          source: { origin: "ai", license: "Shaxsiy foydalanish", sourceName: nb.title },
-        } satisfies Question;
-      });
-    } catch (e) {
-      console.warn("notebook quiz AI failed, bank fallback:", (e as Error).message);
-    }
-  }
-  if (!questions.length) {
-    // Same fallback as POST /ai/quiz: approved bank questions of the notebook's subject (preferring the level).
-    source = "bank";
-    const base = and(eq(schema.questions.subjectId, nb.subjectId), eq(schema.questions.status, "approved"));
-    const rows = await db
-      .select()
-      .from(schema.questions)
-      .where(base)
-      .orderBy(level ? sql`(${schema.questions.difficultyLabel} = ${level}) DESC` : sql`1`, sql`random()`)
-      .limit(count);
-    questions = rows.map(toFull);
-  }
+  const { source, questions } = await buildQuiz({
+    sourceText: await quizSourceText(nb.id),
+    count,
+    subjectId: nb.subjectId,
+    subjectName: SUBJECT_NAMES[nb.subjectId] ?? nb.subjectId,
+    level,
+    idPrefix: `nbq-${id.slice(0, 8)}`,
+    topic: nb.title,
+    sourceName: nb.title,
+  });
   if (!questions.length) throw new HttpError(409, "no_questions");
   const [row] = await db
     .insert(Q)

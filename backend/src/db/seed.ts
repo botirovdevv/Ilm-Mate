@@ -4,7 +4,7 @@ import { db, pool, schema } from "./index.js";
 import { QUESTIONS_BY_SUBJECT } from "./questions-data.js";
 import { toFull } from "../realtime/data.js";
 
-const SUBJECTS = ["math", "physics", "uzlang", "history"];
+import { SUBJECTS } from "../lib/subjects.js";
 const MODES = ["bullet", "blitz", "rapid"];
 const REGIONS = ["Toshkent", "Samarqand", "Farg‘ona", "Andijon", "Namangan", "Buxoro", "Xorazm", "Qashqadaryo"];
 const COLORS = ["#e3a540", "#9b6bf2", "#6aa6ff", "#f0645b", "#79c04a", "#2bb3a3", "#e0337f", "#c58af9"];
@@ -79,6 +79,14 @@ async function main() {
           .onConflictDoNothing();
       }
     }
+  }
+
+  // Every existing account gets default rating rows for subjects added later (idempotent; real users included).
+  for (const { id } of await db.select({ id: schema.users.id }).from(schema.users)) {
+    await db
+      .insert(schema.ratings)
+      .values(SUBJECTS.flatMap((subjectId) => MODES.map((mode) => ({ userId: id, subjectId, mode }))))
+      .onConflictDoNothing();
   }
 
   // Communities (same slugs as the frontend mock). Created once; existing ones are left as they are.

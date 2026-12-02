@@ -102,7 +102,7 @@ export const SEED_DAILY: DailyDuel[] = [
 /** `text` = extracted text (mock mode only); `error` = why extraction failed. Real mode adds "docx". */
 export interface Source { id: string; name: string; kind: "pdf" | "docx" | "youtube" | "web" | "text" | "image"; pages: number; status: "ready" | "processing" | "error"; included: boolean; text?: string; error?: string }
 /** Real mode carries the full `questions` (AI-made ones are not in the local bank) and `level`. */
-export interface GeneratedQuiz { id: string; title: string; questionIds: string[]; createdAt: number; questions?: Question[]; level?: "easy" | "medium" | "hard" | null; source?: "ai" | "bank" }
+export interface GeneratedQuiz { id: string; title: string; questionIds: string[]; createdAt: number; questions?: Question[]; level?: "easy" | "medium" | "hard" | null; source?: "ai" | "bank" | "mixed" }
 export interface Notebook { id: string; title: string; subjectId: string; color: string; visibility: "private" | "friends" | "public"; ownerId: string; sources: Source[]; quizzes: GeneratedQuiz[]; updatedAt: number; collaborators: string[]; ownerName?: string }
 
 export const SEED_NOTEBOOKS: Notebook[] = [
@@ -167,7 +167,7 @@ export const BADGES: Badge[] = [
 // ---------- Notifications ----------
 export interface Notification {
   id: string;
-  kind: "duel_invite" | "daily_turn" | "friend_request" | "friend_accepted" | "rematch_missed" | "duel_result" | "streak" | "league" | "room" | "badge" | "assignment" | "community" | "tournament" | "moderation";
+  kind: "duel_invite" | "daily_turn" | "friend_request" | "friend_accepted" | "rematch_missed" | "duel_result" | "streak" | "league" | "room" | "badge" | "assignment" | "community" | "tournament" | "moderation" | "class_duel";
   text: string;
   href: string;
   at: number;

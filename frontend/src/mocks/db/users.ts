@@ -28,7 +28,9 @@ export const REGIONS = ["Toshkent", "Samarqand", "Farg‘ona", "Andijon", "Naman
 const NAMES = ["Sardor", "Madina", "Jasur", "Nilufar", "Bekzod", "Dilnoza", "Otabek", "Sevara", "Jahongir", "Malika", "Azamat", "Zarina", "Shahzod", "Kamola", "Ulug‘bek", "Gulnoza", "Doniyor", "Shahnoza", "Ibrohim", "Mohira", "Sherzod", "Lola", "Akmal", "Feruza", "Javohir", "Nodira", "Rustam", "Diyora", "Temur", "Munisa", "Bobur", "Sabina", "Islom", "Asal", "Firdavs", "Charos", "Abdulloh", "Rayhona", "Muhammadali"];
 const COLORS = ["#e3a540", "#9b6bf2", "#6aa6ff", "#f0645b", "#79c04a", "#2bb3a3", "#e0337f", "#c58af9", "#f2a81d", "#5b8def"];
 const LEAGUES = ["Bronza", "Kumush", "Oltin", "Safir", "Yoqut", "Zumrad", "Ametist", "Marvarid", "Obsidian", "Olmos"];
-export const SUBJECT_IDS = ["math", "physics", "uzlang", "history"];
+export const SUBJECT_IDS = ["math", "physics", "uzlang", "history", "english", "geography", "chemistry", "biology", "sat"];
+/** Subjects that existed first: their mock numbers come from the main seeded rng (kept stable); later ones use their own. */
+const BASE_SUBJECTS = ["math", "physics", "uzlang", "history"];
 
 function history(r: () => number, end: number, n: number) {
   const pts = [end];
@@ -38,7 +40,15 @@ function history(r: () => number, end: number, n: number) {
 
 function ratings(r: () => number, base: number) {
   const out: MockUser["ratings"] = {};
+  const extra = rng(base);
   for (const s of SUBJECT_IDS) {
+    if (!BASE_SUBJECTS.includes(s)) {
+      const rating = base + int(extra, -160, 160);
+      const games = int(extra, 0, 40);
+      const wins = Math.round(games * 0.5);
+      out[s] = { rating, rd: games < 10 ? 140 : 90, games, wins, draws: 0, losses: games - wins, peak: rating + int(extra, 0, 40), history: history(extra, rating, 12) };
+      continue;
+    }
     const rating = base + int(r, -160, 160);
     const games = int(r, 3, 160);
     const wins = Math.round(games * (0.35 + r() * 0.3));
@@ -59,6 +69,7 @@ const me: MockUser = {
     physics: { rating: 1241, rd: 120, games: 9, wins: 5, losses: 4, draws: 0, peak: 1248, history: [1200, 1214, 1206, 1222, 1235, 1228, 1241] },
     uzlang: { rating: 1458, rd: 88, games: 31, wins: 17, losses: 12, draws: 2, peak: 1471, history: [1470, 1462, 1449, 1455, 1441, 1452, 1460, 1458] },
     history: { rating: 1174, rd: 140, games: 4, wins: 1, losses: 3, draws: 0, peak: 1200, history: [1200, 1188, 1179, 1174] },
+    ...Object.fromEntries(["english", "geography", "chemistry", "biology", "sat"].map((s) => [s, { rating: 1200, rd: 350, games: 0, wins: 0, losses: 0, draws: 0, peak: 1200, history: [1200] }])),
   },
 };
 

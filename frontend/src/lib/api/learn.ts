@@ -4,7 +4,7 @@
 import type { Question } from "@/lib/types/domain";
 import { QUESTIONS_BY_SUBJECT, TOURNAMENTS, USERS as ALL_USERS, userById, NOW, type MockUser } from "@/lib/api";
 import type { Tournament } from "@/mocks/db/world";
-import { SUBJECT_TREE, subjectById, type Topic } from "@/mocks/db/content";
+import { DTM_SUBJECTS, SUBJECT_TREE, subjectById, type Topic } from "@/mocks/db/content";
 import { rng } from "@/mocks/db/rng";
 
 const DAY = 86_400_000;
@@ -41,7 +41,7 @@ export function questionsForTopic(subjectId: string, topicName: string | null, c
 
 /** DTM-style mock: 5 random questions from each subject. */
 export function mockExamQuestions(): Question[] {
-  return SUBJECT_TREE.flatMap((s) => shuffle(QUESTIONS_BY_SUBJECT[s.id] ?? []).slice(0, 5));
+  return SUBJECT_TREE.filter((s) => DTM_SUBJECTS.includes(s.id)).flatMap((s) => shuffle(QUESTIONS_BY_SUBJECT[s.id] ?? []).slice(0, 5));
 }
 
 /** Simple DTM score estimate: weighted 3.1 / 2.1 / 1.1 per block, scaled to the 189 maximum. */
@@ -49,7 +49,7 @@ export function predictDtm(perSubject: Record<string, { correct: number; total: 
   const weights: Record<string, number> = { math: 3.1, physics: 2.1, uzlang: 1.1, history: 1.1 };
   const perQ: Record<string, number> = { math: 30, physics: 30, uzlang: 10, history: 10 };
   let ball = 0;
-  for (const [sid, v] of Object.entries(perSubject)) ball += (v.total ? v.correct / v.total : 0) * perQ[sid] * weights[sid];
+  for (const [sid, v] of Object.entries(perSubject)) if (perQ[sid]) ball += (v.total ? v.correct / v.total : 0) * perQ[sid] * weights[sid];
   return Math.round(ball * 10) / 10;
 }
 

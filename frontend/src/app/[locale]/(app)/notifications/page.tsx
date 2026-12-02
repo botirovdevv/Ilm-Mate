@@ -27,6 +27,7 @@ const KIND: Record<Kind, { icon: LucideIcon; color: string }> = {
   community: { icon: UsersRound, color: "#e8a33d" },
   tournament: { icon: Medal, color: "#f2c14e" },
   moderation: { icon: ShieldAlert, color: "#fa6a5b" },
+  class_duel: { icon: Swords, color: "#4b9bea" },
 };
 
 export default function NotificationsPage() {

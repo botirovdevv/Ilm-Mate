@@ -1,6 +1,7 @@
 // Community questions (PRD §5.5 content strategy). Three kinds of content:
 //  - verified: platform bank + questions by teachers/moderators (checked by staff);
-//  - ai: generated from a user's own source (notebooks) — never stored here, never in rated duels;
+//  - ai: notebook quizzes (never stored here) and "AI bilan yaratish" drafts a user sent — those wait as origin "ai" and
+//    become "community" when a moderator approves them (unreviewed AI questions never reach duels);
 //  - community: sent by users, enters duels only after a moderator approves it (/mod → Savollar).
 // Every question carries its licence and source.
 import { randomBytes } from "node:crypto";
@@ -38,7 +39,8 @@ export async function submitQuestion(userId: string, p: QuestionSubmitPayload) {
   if (stems.some((r) => normStem(r.stem) === key)) throw new HttpError(409, "duplicate_question");
 
   const staff = STAFF.has(user.role);
-  const moderator = user.role === "moderator" || user.role === "admin";
+  // Staff (teachers, moderators, admins) add straight to the bank; everyone else waits for a moderator.
+  const autoApprove = staff;
   const prefix = staff ? "t" : "c";
   const id = `${prefix}-${randomBytes(5).toString("hex")}`;
   const license = p.license === "CC BY 4.0" && !p.sourceName ? `CC BY 4.0 (muallif: @${user.username})` : p.license;
@@ -55,15 +57,14 @@ export async function submitQuestion(userId: string, p: QuestionSubmitPayload) {
       difficultyRating: RATING[p.difficulty],
       difficultyLabel: p.difficulty,
       source: staff ? "teacher" : "community",
-      origin: staff ? "verified" : "community",
+      origin: staff ? "verified" : p.aiAssisted ? "ai" : "community",
       license,
       sourceName: p.sourceName?.trim() || null,
       sourceUrl: p.sourceUrl?.trim() || null,
       authorId: userId,
-      // Moderators' own questions skip the queue; everyone else (teachers too) waits for review.
-      status: moderator ? "approved" : "pending",
-      reviewedBy: moderator ? userId : null,
-      reviewedAt: moderator ? new Date() : null,
+      status: autoApprove ? "approved" : "pending",
+      reviewedBy: autoApprove ? userId : null,
+      reviewedAt: autoApprove ? new Date() : null,
     })
     .returning();
   return toMine(row);

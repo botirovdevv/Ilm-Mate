@@ -7,7 +7,8 @@ import { isMinor, privacyOf } from "../social/privacy.js";
 export type DbUser = typeof schema.users.$inferSelect;
 export type IdentityKind = "telegramId" | "googleSub" | "phone";
 
-export const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+export { SUBJECTS } from "../lib/subjects.js";
+import { SUBJECTS } from "../lib/subjects.js";
 export const MODES = ["bullet", "blitz", "rapid"] as const;
 export const COLORS = ["#e3a540", "#9b6bf2", "#6aa6ff", "#f0645b", "#79c04a", "#2bb3a3", "#e0337f", "#c58af9"];
 export const USERNAME_RE = /^[a-z0-9_.]{3,20}$/;

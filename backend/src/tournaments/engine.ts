@@ -1,6 +1,7 @@
 // Tournament engine: a job starts tournaments, pairs games (live duels, `source: "tournament"`), records results,
 // finishes tournaments (ranks + prize XP), and pushes `tournament.updated` to everyone watching a tournament.
 // In-memory parts (watchers, per-tournament locks) assume one server instance, like the matchmaker.
+import { SUBJECTS } from "../lib/subjects.js";
 import type { Server, Socket } from "socket.io";
 import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
@@ -429,7 +430,7 @@ async function tUsers(tid: string, ids: string[]): Promise<Map<string, Tournamen
 
 // ---------------------------------------------------------------- auto schedule
 
-const ARENA_SUBJECTS = ["math", "physics", "uzlang", "history"];
+const ARENA_SUBJECTS: readonly string[] = SUBJECTS;
 const TASHKENT_MS = 5 * 3600_000;
 /** Keeps a platform blitz arena at 20:00 Tashkent for today and tomorrow (subject rotates by day). */
 export async function ensureScheduled(now = Date.now()) {

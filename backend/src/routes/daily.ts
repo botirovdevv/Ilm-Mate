@@ -4,7 +4,7 @@ import { z } from "zod";
 import { authRequired } from "../auth.js";
 import { createDaily, dailyInfo, DailyError, focusLost, listDaily, nextQuestion, remindDaily, resignDaily, settleIfOverdue, submitAnswer } from "../daily/daily.js";
 
-const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+import { SUBJECTS } from "../lib/subjects.js";
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) => (req: Request, res: Response) =>
   fn(req, res).catch((e) => {

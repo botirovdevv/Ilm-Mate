@@ -10,6 +10,7 @@ import { Matchmaker } from "./matchmaker.js";
 import { Rematches } from "./rematch.js";
 import { Challenges } from "./challenges.js";
 import { setHub } from "./hub.js";
+import { leaveWaiting as leaveClassDuel, ready as classDuelReady } from "../teacher/class-duels.js";
 import { answer as lqAnswer, getSession as lqSession, hostAction as lqHost, stateFor as lqState } from "../livequiz/livequiz.js";
 
 export function createRealtime(http: HttpServer) {
@@ -43,6 +44,10 @@ export function createRealtime(http: HttpServer) {
     socket.on("queue.leave", () => {
       mm.leave(user.id);
       challenges.leave(user.id);
+      leaveClassDuel(user.id);
+    });
+    socket.on("classduel.ready", (p) => {
+      if (typeof p?.matchId === "string") void classDuelReady(user.id, p.matchId).catch((e) => console.error("classduel.ready", e));
     });
     socket.on("rematch.request", (p) => typeof p?.duelId === "string" && rematches.request(user.id, p.duelId));
     socket.on("rematch.accept", (p) => typeof p?.duelId === "string" && rematches.request(user.id, p.duelId));
@@ -77,6 +82,7 @@ export function createRealtime(http: HttpServer) {
       if ((io.sockets.adapter.rooms.get(userRoom(user.id))?.size ?? 0) === 0) {
         mm.leave(user.id);
         challenges.leave(user.id);
+        leaveClassDuel(user.id);
       }
     });
   });

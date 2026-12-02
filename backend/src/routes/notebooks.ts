@@ -35,7 +35,7 @@ import { wrap } from "./wrap.js";
 
 const N = schema.notebooks;
 const S = schema.notebookSources;
-const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+import { SUBJECTS } from "../lib/subjects.js";
 const VISIBILITY = ["private", "friends", "public"] as const;
 
 export const notebooksRouter = Router();

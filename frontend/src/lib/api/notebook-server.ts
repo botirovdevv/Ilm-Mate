@@ -205,9 +205,9 @@ export async function askNotebookServer(nb: Notebook, question: string, kind: No
   });
 }
 
-export async function generateQuizServer(nbId: string, count: number, level?: DifficultyLabel): Promise<string> {
+export async function generateQuizServer(nbId: string, count: number, level?: DifficultyLabel): Promise<{ id: string; count: number }> {
   const quiz = toQuiz(await apiPost<NotebookQuizInfo>(`/notebooks/${nbId}/quiz`, { count, level }));
   editCached(nbId, (nb) => ({ ...nb, quizzes: [quiz, ...nb.quizzes] }));
   refresh(nbId);
-  return quiz.id;
+  return { id: quiz.id, count: quiz.questions?.length ?? quiz.questionIds.length };
 }

@@ -3,12 +3,23 @@ import { MATH_BANK } from "./bank/math";
 import { PHYSICS_BANK } from "./bank/physics";
 import { UZLANG_BANK } from "./bank/uzlang";
 import { HISTORY_BANK } from "./bank/history";
+import { ENGLISH_BANK } from "./bank/english";
+import { GEOGRAPHY_BANK } from "./bank/geography";
+import { CHEMISTRY_BANK } from "./bank/chemistry";
+import { BIOLOGY_BANK } from "./bank/biology";
+import { SAT_BANK } from "./bank/sat";
+import { MILLIY_HISTORY, MILLIY_MATH } from "./bank/milliy";
 
 export const SUBJECTS: Subject[] = [
   { id: "math", name: "Matematika", track: "DTM" },
   { id: "physics", name: "Fizika", track: "DTM" },
   { id: "uzlang", name: "Ona tili", track: "DTM" },
-  { id: "history", name: "O‘zbekiston tarixi", track: "DTM" },
+  { id: "history", name: "Tarix", track: "DTM" },
+  { id: "english", name: "Ingliz tili", track: "Milliy sertifikat" },
+  { id: "geography", name: "Geografiya", track: "Milliy sertifikat" },
+  { id: "chemistry", name: "Kimyo", track: "Milliy sertifikat" },
+  { id: "biology", name: "Biologiya", track: "Milliy sertifikat" },
+  { id: "sat", name: "SAT", track: "SAT" },
 ];
 
 const q = (
@@ -126,10 +137,15 @@ export const HISTORY_QUESTIONS: Question[] = [
 ];
 
 export const QUESTIONS_BY_SUBJECT: Record<string, Question[]> = {
-  math: [...MATH_QUESTIONS, ...MATH_BANK],
+  math: [...MATH_QUESTIONS, ...MATH_BANK, ...MILLIY_MATH],
   physics: [...PHYSICS_QUESTIONS, ...PHYSICS_BANK],
   uzlang: [...UZLANG_QUESTIONS, ...UZLANG_BANK],
-  history: [...HISTORY_QUESTIONS, ...HISTORY_BANK],
+  history: [...HISTORY_QUESTIONS, ...HISTORY_BANK, ...MILLIY_HISTORY],
+  english: ENGLISH_BANK,
+  geography: GEOGRAPHY_BANK,
+  chemistry: CHEMISTRY_BANK,
+  biology: BIOLOGY_BANK,
+  sat: SAT_BANK,
 };
 
 export const ALL_QUESTIONS: Question[] = Object.values(QUESTIONS_BY_SUBJECT).flat();

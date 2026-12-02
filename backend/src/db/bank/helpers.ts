@@ -52,6 +52,11 @@ export const SRC = {
   physics: { origin: "verified", license: "CC BY 4.0", sourceName: "Mavzu: OpenStax, College Physics 2e", sourceUrl: "https://openstax.org/details/books/college-physics-2e" },
   imlo: { origin: "verified", license: "Public domain", sourceName: "O‘zbek tilining asosiy imlo qoidalari (VM qarori, 24.08.1995, 339-son)", sourceUrl: "https://lex.uz/docs/1625271" },
   onaTili: { origin: "verified", license: "Ilm-Mate", sourceName: "Umumta’lim maktablari ona tili dasturi asosida (Ilm-Mate tuzgan)" },
+  chemistry: { origin: "verified", license: "CC BY 4.0", sourceName: "Mavzu: OpenStax, Chemistry 2e", sourceUrl: "https://openstax.org/details/books/chemistry-2e" },
+  biology: { origin: "verified", license: "CC BY 4.0", sourceName: "Mavzu: OpenStax, Biology 2e", sourceUrl: "https://openstax.org/details/books/biology-2e" },
+  english: { origin: "verified", license: "Ilm-Mate", sourceName: "CEFR (Council of Europe) A2–C1 deskriptorlari asosida, Milliy sertifikat formatida (Ilm-Mate tuzgan)", sourceUrl: "https://www.coe.int/en/web/common-european-framework-reference-languages" },
+  sat: { origin: "verified", license: "Ilm-Mate", sourceName: "Digital SAT spetsifikatsiyasi asosida original savollar (Ilm-Mate tuzgan; College Board savollari emas)", sourceUrl: "https://satsuite.collegeboard.org/sat/whats-on-the-test" },
+  milliy: { origin: "verified", license: "Ilm-Mate", sourceName: "Milliy sertifikat test spetsifikatsiyasi formatida (Ilm-Mate tuzgan)", sourceUrl: "https://uzbmb.uz" },
 } satisfies Record<string, QuestionSource>;
 
 /** History facts checked against Wikipedia (CC BY-SA 4.0). */

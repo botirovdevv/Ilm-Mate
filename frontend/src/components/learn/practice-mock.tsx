@@ -9,7 +9,9 @@ import { QuizRunner, type QuizAnswer } from "@/components/game/quiz-runner";
 import { Modal, SubjectDot } from "@/components/kit";
 import { addMistakes } from "@/lib/api";
 import { mockExamQuestions, predictDtm, subjectOfQuestion } from "@/lib/api/learn";
-import { SUBJECT_TREE } from "@/mocks/db/content";
+import { DTM_SUBJECTS, SUBJECT_TREE } from "@/mocks/db/content";
+
+const DTM_TREE = SUBJECT_TREE.filter((s) => DTM_SUBJECTS.includes(s.id));
 import type { Question } from "@/lib/types/domain";
 import { cn } from "@/lib/utils";
 import { masteryTextCls } from "./mastery";
@@ -87,7 +89,7 @@ export function PracticeMock() {
 
         <section className="overflow-hidden rounded-lg bg-elev">
           <ul>
-            {SUBJECT_TREE.map((s) => {
+            {DTM_TREE.map((s) => {
               const p = per[s.id];
               const pct = p.total ? Math.round((p.correct / p.total) * 100) : 0;
               return (
@@ -137,7 +139,7 @@ export function PracticeMock() {
         <p className="tabular mt-1 text-[15px] font-semibold text-fg-muted">20 savol · 20 daqiqa</p>
       </div>
       <div className="flex justify-center gap-3">
-        {SUBJECT_TREE.map((s) => (
+        {DTM_TREE.map((s) => (
           <span key={s.id} className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-fg-muted"><SubjectDot subjectId={s.id} />{s.short}</span>
         ))}
       </div>

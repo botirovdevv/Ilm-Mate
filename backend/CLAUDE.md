@@ -47,6 +47,9 @@ pnpm smoke:moderation       # e2e: roles + make-admin CLI, reports (question/use
 pnpm smoke:safety           # e2e: security headers/limits, privacy settings, minors, report severity, open-room approval,
                             #   community questions (start the server with RATE_LIMIT_SCALE=50 for repeated runs)
 pnpm smoke:livequiz         # e2e: Live Quiz (Kahoot-style) host + 3 players: lobby, kick, scoring, streak, timeout, podium, history
+pnpm smoke:classduels       # e2e: teacher-run class duels (pair → ready → live scores → finished), notebook quiz size,
+                            #   /questions/ai-draft offline, teacher auto-approve, AI draft → community on approval, new subjects
+pnpm test:aiquiz            # unit (no network): AI quiz parsing + "asked 10, got 1" retry
 pnpm check:questions        # validates the seed bank (ids, 4 distinct options, answer, explanation, licence, duplicate stems, KaTeX)
 pnpm make-admin <username> [admin|moderator|teacher|student]   # set a platform role from the CLI (default admin)
 ```
