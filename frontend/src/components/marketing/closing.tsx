@@ -132,6 +132,9 @@ export function Footer() {
       </div>
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 border-t border-m-line py-6 text-[13px] text-m-muted">
         <span>© 2026 Ilm-Mate · AKHU Hackathon</span>
+        <Link href="/privacy" className="hover:text-m-ink">
+          Maxfiylik siyosati
+        </Link>
         <a href="#top" className="flex items-center gap-1.5 hover:text-m-ink">
           Yuqoriga <ArrowUp className="size-3.5" />
         </a>

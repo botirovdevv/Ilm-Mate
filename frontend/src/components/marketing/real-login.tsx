@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Phone, Terminal } from "lucide-react";
-import { useRouter } from "@/i18n/navigation";
+import { Link, useRouter } from "@/i18n/navigation";
 import { PressKey } from "@/components/game/press-key";
 import { Field, Input } from "@/components/kit";
 import { useSession } from "@/lib/stores/session-store";
@@ -88,7 +88,7 @@ function Heading({ title, desc }: { title: string; desc: string }) {
 
 const Terms = () => (
   <p className="text-[12px] leading-relaxed text-fg-faint">
-    Davom etish orqali foydalanish shartlari va maxfiylik siyosatiga rozilik bildirasiz. 13 yoshdan kichiklar uchun ota-ona roziligi talab qilinadi.
+    Davom etish orqali foydalanish shartlari va <Link href="/privacy" className="underline">maxfiylik siyosatiga</Link> rozilik bildirasiz. 13 yoshdan kichiklar uchun ota-ona roziligi talab qilinadi.
   </p>
 );
 
