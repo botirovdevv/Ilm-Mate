@@ -11,7 +11,10 @@ import { AuthError, publicUser, selfUser, setUsername } from "../login/accounts.
 import { canViewProfile, isMinor, PrivacySchema, privacyOf } from "../social/privacy.js";
 import { rateLimit } from "../lib/rate-limit.js";
 import { emailLoginOf } from "../login/email-auth.js";
-import { aiEnabled, explainAnswer, generateQuiz } from "../ai/openai.js";
+import { aiEnabled, explainAnswer } from "../ai/openai.js";
+import { buildQuiz } from "../ai/quiz.js";
+import { randomUUID } from "node:crypto";
+import { SUBJECT_NAMES } from "../lib/subjects.js";
 import { toFull } from "../realtime/data.js";
 import { challengeInfo, createChallenge, findChallenge, statusOf } from "../realtime/challenges.js";
 import { PROVISIONAL_RD } from "../rating/glicko.js";
@@ -31,7 +34,7 @@ import { liveRouter } from "./live.js";
 import { badgesOf } from "../badges/badges.js";
 
 export const api = Router();
-const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+import { SUBJECTS } from "../lib/subjects.js";
 
 
 api.get("/health", (_req, res) => res.json({ ok: true, ai: aiEnabled() }));
@@ -355,15 +358,16 @@ api.post(
   rateLimit(5, 60_000, "ai.quiz"),
   wrap(async (req, res) => {
     const body = z.object({ subjectId: z.enum(SUBJECTS), count: z.number().int().min(3).max(20).default(10), sourceText: z.string().max(50000).optional() }).parse(req.body);
-    const generated = await generateQuiz(body.sourceText ?? "", body.count, body.subjectId);
-    if (generated.length) return res.json({ source: "ai", questions: generated });
-    const bank = await db
-      .select()
-      .from(schema.questions)
-      .where(and(eq(schema.questions.subjectId, body.subjectId), eq(schema.questions.status, "approved")))
-      .orderBy(sql`random()`)
-      .limit(body.count);
-    res.json({ source: "bank", questions: bank.map(toFull) });
+    const quiz = await buildQuiz({
+      sourceText: body.sourceText ?? "",
+      count: body.count,
+      subjectId: body.subjectId,
+      subjectName: SUBJECT_NAMES[body.subjectId] ?? body.subjectId,
+      idPrefix: `aiq-${randomUUID().slice(0, 8)}`,
+      topic: SUBJECT_NAMES[body.subjectId] ?? body.subjectId,
+      sourceName: "AI test",
+    });
+    res.json(quiz);
   }),
 );
 

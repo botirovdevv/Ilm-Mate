@@ -10,7 +10,7 @@ import { RatingDelta, RatingSparkline, ResultChip } from "@/components/game/rati
 import { EmptyState, StatCell, StatGrid, Tabs, subjectName } from "@/components/kit";
 import { ReportDialog } from "@/components/kit/report-dialog";
 import {
-  blockUser, removeFriend, report, sendFriendRequest, timeAgo,
+  blockUser, inviteToDuel, removeFriend, report, sendFriendRequest, timeAgo, waitingPath,
   useDuelHistory, useFriends, useLeague, useUser, useUserCommunities,
 } from "@/lib/api";
 import { profileBadges } from "@/lib/api/moderation";
@@ -30,6 +30,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const clubs = useUserCommunities(user?.username ?? "");
   const [tab, setTab] = useState<Tab>("overview");
   const [reportOpen, setReportOpen] = useState(false);
+  const [inviting, setInviting] = useState(false);
 
   const heat = useMemo(() => {
     const r = rng(user?.id ? user.id.charCodeAt(user.id.length - 1) * 13 : 1);
@@ -44,6 +45,27 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
   const rel = friends.find((f) => f.userId === user.id);
   const myFriends = friends.filter((f) => f.status === "accepted");
   const duels = isMe ? history : history.filter((d) => d.opponent.id === user.id);
+  // "Chaqirish": a friend gets a real duel invite (notification + message) and I wait for them; challenges go
+  // through friendship (the server only lets friends message each other).
+  const challenge = async () => {
+    if (rel?.status !== "accepted") {
+      toast("Duelga chaqirish uchun avval do‘st bo‘ling", {
+        action: rel?.status === "outgoing" ? undefined : { label: "Do‘st qo‘shish", onClick: () => { sendFriendRequest(user.id); toast.success("So‘rov yuborildi"); } },
+      });
+      return;
+    }
+    setInviting(true);
+    try {
+      const c = await inviteToDuel(user.id, { subjectId: "math", mode: "blitz", rated: true });
+      if (!c) return router.push("/play");
+      toast.success(`${user.username}ga taklif yuborildi`);
+      router.push(waitingPath(c));
+    } catch {
+      toast.error("Taklif yuborilmadi");
+    } finally {
+      setInviting(false);
+    }
+  };
   const total = Object.values(user.ratings).reduce((s, x) => s + x.games, 0);
   const wins = Object.values(user.ratings).reduce((s, x) => s + x.wins, 0);
 
@@ -67,8 +89,8 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
               <Link href="/settings" className={cn(pressKey({ tone: "plain" }), "flex-1 sm:flex-none")}>Profilni tahrirlash</Link>
             ) : (
               <>
-                <PressKey tone="primary" className="flex-1 sm:flex-none" onClick={() => router.push("/duel/live?subject=math&mode=blitz&rated=1")}>
-                  <Swords /> Chaqirish
+                <PressKey tone="primary" className="flex-1 sm:flex-none" disabled={inviting} onClick={() => void challenge()}>
+                  <Swords /> {inviting ? "Yuborilmoqda…" : "Chaqirish"}
                 </PressKey>
                 {rel?.status === "accepted" ? (
                   <PressKey tone="plain" aria-label="Do‘st" onClick={() => { removeFriend(user.id); toast("Do‘stlikdan chiqarildi"); }}><UserCheck /></PressKey>
@@ -107,6 +129,7 @@ export default function ProfilePage({ params }: { params: Promise<{ username: st
             <div className="grid gap-4 sm:grid-cols-2">
               {SUBJECT_TREE.map((s) => {
                 const r = user.ratings[s.id];
+                if (!r) return null;
                 const delta = r.rating - r.history[0];
                 return (
                   <div key={s.id} className="rounded-lg bg-elev p-4">

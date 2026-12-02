@@ -5,7 +5,7 @@ import type { Question } from "../contract/domain.js";
 
 export const aiEnabled = () => !!config.OPENAI_API_KEY;
 
-async function chat(system: string, user: string, json = false): Promise<string> {
+async function chat(system: string, user: string, json = false, maxTokens?: number): Promise<string> {
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${config.OPENAI_API_KEY}` },
@@ -17,6 +17,7 @@ async function chat(system: string, user: string, json = false): Promise<string>
         { role: "user", content: user },
       ],
       ...(json ? { response_format: { type: "json_object" } } : {}),
+      ...(maxTokens ? { max_tokens: maxTokens } : {}),
     }),
   });
   if (!res.ok) throw new Error(`openai ${res.status}: ${(await res.text()).slice(0, 200)}`);
@@ -53,21 +54,122 @@ export interface GeneratedQuestion {
   topic: string;
 }
 
-/** Generate MCQs from source text (Notebook §6.4). Returns [] when AI is disabled — caller falls back to the bank. */
-export async function generateQuiz(sourceText: string, count: number, subject: string, level?: "easy" | "medium" | "hard"): Promise<GeneratedQuestion[]> {
-  if (!aiEnabled() || !sourceText.trim()) return [];
-  const levelText = level ? `\nQiyinlik: ${{ easy: "oson", medium: "o‘rta", hard: "qiyin" }[level]}` : "";
-  const text = await chat(
-    "Sen test tuzuvchisan. Faqat berilgan matnga tayanib o‘zbek tilida 4 variantli test savollari tuz. JSON qaytar: {\"questions\":[{\"stem\",\"options\":[4 ta],\"correct\":0-3,\"explanation\",\"topic\"}]}. Formulalar LaTeX ($...$).",
-    `Fan: ${subject}\nSavollar soni: ${count}${levelText}\nMatn:\n${sourceText.slice(0, 12000)}`,
-    true,
-  );
-  try {
-    const parsed = JSON.parse(text) as { questions?: GeneratedQuestion[] };
-    return (parsed.questions ?? []).filter((q) => q.options?.length === 4 && q.correct >= 0 && q.correct < 4).slice(0, count);
-  } catch {
-    return [];
+const LETTERS = ["a", "b", "c", "d"];
+
+/** Turns whatever the model sent for one question into a GeneratedQuestion, or null when it is unusable. */
+export function normalizeGenerated(raw: unknown): GeneratedQuestion | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const stem = String(r.stem ?? r.question ?? r.savol ?? "").trim();
+  const rawOpts = Array.isArray(r.options) ? r.options : Array.isArray(r.variantlar) ? r.variantlar : [];
+  const options = rawOpts
+    .map((o) => (o && typeof o === "object" ? String((o as Record<string, unknown>).text ?? (o as Record<string, unknown>).option ?? "") : String(o ?? "")))
+    .map((o) => o.replace(/^\s*[A-Da-d][).:]\s+/, "").trim())
+    .slice(0, 4);
+  if (!stem || options.length !== 4 || options.some((o) => !o)) return null;
+  if (new Set(options.map((o) => o.toLowerCase())).size !== 4) return null;
+  let c: unknown = r.correct ?? r.answer ?? r.correctIndex;
+  if (Array.isArray(c)) c = c[0];
+  let correct = -1;
+  if (typeof c === "number") correct = c;
+  else if (typeof c === "string") {
+    const t = c.trim();
+    if (/^[0-3]$/.test(t)) correct = Number(t);
+    else if (/^[A-Da-d]$/.test(t)) correct = LETTERS.indexOf(t.toLowerCase());
+    else correct = options.findIndex((o) => o.toLowerCase() === t.toLowerCase());
   }
+  if (!Number.isInteger(correct) || correct < 0 || correct > 3) return null;
+  return { stem, options, correct, explanation: String(r.explanation ?? r.izoh ?? "").trim(), topic: String(r.topic ?? r.mavzu ?? "").trim() };
+}
+
+/** Parses a model reply ({questions:[…]} or a bare array) into unique, valid questions. */
+export function parseGenerated(text: string): GeneratedQuestion[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    const m = text.match(/[\[{][\s\S]*[\]}]/);
+    if (!m) return [];
+    try {
+      parsed = JSON.parse(m[0]);
+    } catch {
+      return [];
+    }
+  }
+  const list = Array.isArray(parsed) ? parsed : ((parsed as Record<string, unknown>)?.questions ?? (parsed as Record<string, unknown>)?.savollar);
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: GeneratedQuestion[] = [];
+  for (const raw of list) {
+    const q = normalizeGenerated(raw);
+    if (!q) continue;
+    const key = q.stem.toLowerCase().replace(/\s+/g, " ");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(q);
+  }
+  return out;
+}
+
+const QUIZ_SYSTEM = [
+  "Sen tajribali test tuzuvchisan. Faqat berilgan matnga tayanib 4 variantli (bitta to‘g‘ri javobli) test savollari tuz.",
+  "Savollar soni so‘ralganiga AYNAN teng bo‘lsin. Har bir savol matnning boshqa fakti, tushunchasi yoki qismidan bo‘lsin; takrorlanmasin.",
+  "Chalg‘ituvchi variantlar ishonarli bo‘lsin. Til: matn inglizcha bo‘lsa inglizcha, aks holda o‘zbekcha (lotin). Formulalar LaTeX ($...$).",
+  'Faqat JSON qaytar: {"questions":[{"stem":"...","options":["...","...","...","..."],"correct":0,"explanation":"...","topic":"..."},{"stem":"...","options":["...","...","...","..."],"correct":2,"explanation":"...","topic":"..."}]}',
+  "\"correct\" — to‘g‘ri variantning 0–3 indeksi.",
+].join("\n");
+
+/**
+ * Generate MCQs from source text (Notebook §6.4). Asks again (other parts of the text, "don't repeat" list) when the
+ * model returns fewer than `count`. Returns what it got (maybe fewer, [] when AI is off) — callers top up from the bank.
+ */
+export async function generateQuiz(
+  sourceText: string,
+  count: number,
+  subject: string,
+  level?: "easy" | "medium" | "hard",
+  opts: { topic?: string; maxRounds?: number; freeform?: boolean } = {},
+): Promise<GeneratedQuestion[]> {
+  if (!aiEnabled() || (!sourceText.trim() && !opts.freeform)) return [];
+  // Freeform (no source text): the model writes curriculum questions on the subject/topic from its own knowledge.
+  const system = opts.freeform && !sourceText.trim()
+    ? QUIZ_SYSTEM.replace("Faqat berilgan matnga tayanib", "Milliy sertifikat / DTM / maktab dasturi doirasida, faqat aniq va tekshirilgan faktlarga tayanib")
+    : QUIZ_SYSTEM;
+  const levelText = level ? `\nQiyinlik: ${{ easy: "oson", medium: "o‘rta", hard: "qiyin" }[level]}` : "";
+  const topicText = opts.topic ? `\nMavzu: ${opts.topic}` : "";
+  const text = sourceText.slice(0, 24_000);
+  const out: GeneratedQuestion[] = [];
+  const seen = new Set<string>();
+  const rounds = opts.maxRounds ?? 3;
+  for (let round = 0; round < rounds && out.length < count; round++) {
+    const need = count - out.length;
+    // Later rounds look at a different window of the text so the model finds new facts.
+    const win = 12_000;
+    const offset = text.length > win ? Math.floor(((round * 0.37) % 1) * (text.length - win)) : 0;
+    const avoid = out.length ? `\nBu savollarni TAKRORLAMA:\n${out.map((q) => `- ${q.stem}`).join("\n")}` : "";
+    try {
+      const material = text.trim() ? `\nMatn:\n${text.slice(offset, offset + win)}` : "";
+      const reply = await chat(
+        system,
+        `Fan: ${subject}${topicText}\nSavollar soni: aynan ${need} ta${levelText}${avoid}${material}`,
+        true,
+        Math.min(16_000, 600 + need * 350),
+      );
+      const got = parseGenerated(reply);
+      if (got.length < need) console.warn(`generateQuiz: asked ${need}, got ${got.length} (round ${round + 1})`);
+      for (const q of got) {
+        const key = q.stem.toLowerCase().replace(/\s+/g, " ");
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(q);
+        if (out.length >= count) break;
+      }
+    } catch (e) {
+      console.warn("generateQuiz round failed:", (e as Error).message);
+      if (round === 0 && !out.length) throw e;
+    }
+  }
+  return out.slice(0, count);
 }
 
 // ---------- AI Notebook (PRD §6.7): embeddings, grounded answers, image text ----------

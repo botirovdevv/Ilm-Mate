@@ -21,6 +21,8 @@ import type {
   ClassAnalytics,
   ClassInfo,
   ClassLeaderRow,
+  ClassMatchCreatePayload,
+  ClassMatchInfo,
   ClassStudent,
 } from "@/lib/types/events";
 import type { DuelMode, Question } from "@/lib/types/domain";
@@ -37,6 +39,7 @@ export const TEACHER_KEYS = {
   attempts: (id: string) => ["assignments", "attempts", id] as const,
   results: (id: string) => ["assignments", "results", id] as const,
   bank: (subjectId: string) => ["teacher-bank", subjectId] as const,
+  matches: (id: string) => ["classes", "matches", id] as const,
 };
 export const refreshTeacher = () => {
   void qc().invalidateQueries({ queryKey: ["classes"] });
@@ -67,6 +70,10 @@ export function teacherErrorText(e: unknown): string {
       forbidden: "Ruxsat yo‘q",
       adult_only: "O‘qituvchi rejimi faqat 18 yoshdan kattalar uchun. Sozlamalar → Profil’da tug‘ilgan yilingizni kiriting",
       invalid_input: "Ma’lumotlarni tekshiring",
+      no_pairs: "Juftlash uchun kamida 2 ta bo‘sh o‘quvchi kerak",
+      same_student: "Bir o‘quvchini o‘zi bilan juftlab bo‘lmaydi",
+      student_busy: "O‘quvchilardan biri boshqa duelga tayinlangan",
+      not_pending: "Duel allaqachon boshlangan yoki tugagan",
     } as Record<string, string>
   )[String(e.body.error)] ?? "Xatolik yuz berdi";
 }
@@ -133,6 +140,22 @@ export const deleteClassServer = (id: string) => after(apiRequest<{ ok: true }>(
 export const removeStudentServer = (classId: string, userId: string) => after(apiRequest<{ ok: true }>("DELETE", `/classes/${classId}/students/${userId}`));
 export const createAssignmentServer = (classId: string, p: AssignmentCreatePayload) => after(apiPost<AssignmentInfo>(`/classes/${classId}/assignments`, p));
 export const deleteAssignmentServer = (id: string) => after(apiRequest<{ ok: true }>("DELETE", `/assignments/${id}`));
+// ---------- teacher-run class duels ----------
+/** Teacher: pairs of the class with live scores (polled every 2 s while the tab is open). */
+export function useClassMatchesServer(classId: string | undefined): ClassMatchInfo[] | undefined {
+  return useQuery({ queryKey: TEACHER_KEYS.matches(classId ?? ""), queryFn: () => apiGet<ClassMatchInfo[]>(`/classes/${classId}/matches`), enabled: !!classId, refetchInterval: 2000 }).data;
+}
+export const createClassMatchesServer = async (classId: string, p: ClassMatchCreatePayload) => {
+  const out = await apiPost<ClassMatchInfo[]>(`/classes/${classId}/matches`, p);
+  void qc().invalidateQueries({ queryKey: TEACHER_KEYS.matches(classId) });
+  return out;
+};
+export const cancelClassMatchServer = async (classId: string, matchId: string) => {
+  await apiRequest<{ ok: true }>("DELETE", `/classes/${classId}/matches/${matchId}`);
+  void qc().invalidateQueries({ queryKey: TEACHER_KEYS.matches(classId) });
+};
+export const getClassMatch = (matchId: string) => apiGet<ClassMatchInfo>(`/class-matches/${matchId}`);
+
 export const challengeClassmateServer = (classId: string, opponent: string, mode: DuelMode) => apiPost<ChallengeInfo>(`/classes/${classId}/duel`, { opponent, mode });
 
 // ---------- taking an assignment (server timer) ----------

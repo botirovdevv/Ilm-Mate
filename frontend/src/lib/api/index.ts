@@ -5,6 +5,7 @@
  * when the backend is ready, swap these implementations for REST calls (see lib/types/events.ts
  * for the realtime contract). Screens import only from here.
  */
+import { SUBJECT_TREE, subjectById } from "@/mocks/db/content";
 import { useEffect, useMemo, useState } from "react";
 import { useDb } from "@/mocks/db/store";
 import { USERS, ME_ID, userById as mockUserById, userByUsername, SUBJECT_IDS, type MockUser } from "@/mocks/db/users";
@@ -249,7 +250,7 @@ export const sendMessage: (userId: string, text: string) => void = USE_BACKEND
  */
 export async function inviteToDuel(userId: string, o: DuelInviteOptions): Promise<ChatChallenge | null> {
   if (USE_BACKEND) return inviteToDuelServer(userId, o);
-  const subject = { math: "Matematika", physics: "Fizika", uzlang: "Ona tili", history: "Tarix" }[o.subjectId] ?? o.subjectId;
+  const subject = subjectById(o.subjectId)?.name ?? o.subjectId;
   sendMessageMock(userId, `Duelga taklif: ${subject} · ${o.mode[0].toUpperCase()}${o.mode.slice(1)}`, "duel_invite");
   return null;
 }
@@ -295,8 +296,7 @@ export const useNotebookUsage: () => NotebookUsage | undefined = USE_BACKEND ? u
 export const createNotebook: (title: string, subjectId: string) => Promise<string> = USE_BACKEND ? createNotebookServer : createNotebookMock;
 async function createNotebookMock(title: string, subjectId: string) {
   const id = `nb-${uid()}`;
-  const colors: Record<string, string> = { math: "#79c04a", physics: "#6aa6ff", uzlang: "#e3a540", history: "#c58af9" };
-  const nb: Notebook = { id, title, subjectId, color: colors[subjectId] ?? "#79c04a", visibility: "private", ownerId: ME_ID, sources: [], quizzes: [], updatedAt: Date.now(), collaborators: [] };
+  const nb: Notebook = { id, title, subjectId, color: SUBJECT_TREE.find((s) => s.id === subjectId)?.color ?? "#79c04a", visibility: "private", ownerId: ME_ID, sources: [], quizzes: [], updatedAt: Date.now(), collaborators: [] };
   db().set((s) => ({ notebooks: [nb, ...s.notebooks] }));
   return id;
 }
@@ -401,18 +401,18 @@ export const askNotebook: (nb: Notebook, question: string, kind: PromptKind, tut
       return groundedAnswer(nb, question, kind, tutor);
     };
 
-/** Generates a quiz from the notebook and stores it on it; resolves to the quiz id. */
-export const generateQuiz: (nbId: string, count: number, level?: "easy" | "medium" | "hard") => Promise<string> = USE_BACKEND
+/** Generates a quiz from the notebook and stores it on it; resolves to the quiz id and how many questions it got. */
+export const generateQuiz: (nbId: string, count: number, level?: "easy" | "medium" | "hard") => Promise<{ id: string; count: number }> = USE_BACKEND
   ? generateQuizServer
   : generateQuizMock;
 /** Mock: picks platform questions for the notebook's subject. */
-async function generateQuizMock(nbId: string, count: number): Promise<string> {
+async function generateQuizMock(nbId: string, count: number): Promise<{ id: string; count: number }> {
   await new Promise((r) => setTimeout(r, 1800));
   const nb = db().notebooks.find((n) => n.id === nbId)!;
   const pool = [...(QUESTIONS_BY_SUBJECT[nb.subjectId] ?? ALL_QUESTIONS)].sort(() => Math.random() - 0.5).slice(0, count);
   const quiz = { id: `gq-${uid()}`, title: `${nb.title} · ${pool.length} savol`, questionIds: pool.map((q) => q.id), createdAt: Date.now() };
   db().set((s) => ({ notebooks: s.notebooks.map((n) => (n.id === nbId ? { ...n, quizzes: [quiz, ...n.quizzes] } : n)) }));
-  return quiz.id;
+  return { id: quiz.id, count: pool.length };
 }
 
 // ---------- Rooms ----------

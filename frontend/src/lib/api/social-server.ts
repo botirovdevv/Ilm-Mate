@@ -303,7 +303,7 @@ export function useUnreadServer(): { messages: number; notifications: number } {
 }
 
 // ---------- Live updates (Socket.IO) ----------
-const TOAST_KINDS: AppNotification["kind"][] = ["friend_request", "friend_accepted", "duel_invite", "rematch_missed", "daily_turn", "league", "community", "assignment", "tournament", "moderation"];
+const TOAST_KINDS: AppNotification["kind"][] = ["friend_request", "friend_accepted", "duel_invite", "rematch_missed", "daily_turn", "league", "community", "assignment", "tournament", "moderation", "class_duel"];
 
 /**
  * Mount once in the app shell (real mode). Keeps message/notification caches in sync with the server:
@@ -352,7 +352,16 @@ export function useSocialLive(enabled: boolean, onOpen: (href: string) => void) 
           }
           // Tournament starting / paired / finished / cancelled → refresh tournament lists and pages.
           if (n.kind === "tournament") void qc().invalidateQueries({ queryKey: ["tournaments"] });
-          if (TOAST_KINDS.includes(n.kind)) toast(n.text, { action: { label: "Ochish", onClick: () => onOpen(n.href) } });
+          if (n.kind === "duel_invite" || n.kind === "class_duel") {
+            // A duel invite is time-sensitive: keep it on screen (top right) with a direct "accept" key.
+            toast(n.kind === "class_duel" ? "Ustoz dueli" : "Duelga taklif", {
+              description: n.text,
+              duration: 30_000,
+              icon: "⚔️",
+              action: { label: "Qabul qilish", onClick: () => onOpen(n.href) },
+              cancel: { label: "Keyinroq", onClick: () => {} },
+            });
+          } else if (TOAST_KINDS.includes(n.kind)) toast(n.text, { action: { label: "Ochish", onClick: () => onOpen(n.href) } });
         });
         // A reconnect may have missed events: refetch what is cached.
         s.io.on("reconnect", () => void qc().invalidateQueries({ predicate: (q) => ["threads", "thread", "unread", "notifications", "friends"].includes(String(q.queryKey[0])) }));

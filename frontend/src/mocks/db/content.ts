@@ -1,4 +1,11 @@
 // PRD §3.1–3.2 content tree: Track → Subject → Section → Topic.
+import type { Question } from "@/lib/types/domain";
+import { ENGLISH_BANK } from "../bank/english";
+import { GEOGRAPHY_BANK } from "../bank/geography";
+import { CHEMISTRY_BANK } from "../bank/chemistry";
+import { BIOLOGY_BANK } from "../bank/biology";
+import { SAT_BANK } from "../bank/sat";
+import { MILLIY_HISTORY } from "../bank/milliy";
 
 export interface Topic { id: string; name: string; questions: number; mastery: number }
 export interface Section { id: string; name: string; topics: Topic[] }
@@ -6,6 +13,26 @@ export interface SubjectNode { id: string; name: string; short: string; color: s
 export interface Track { id: string; name: string; description: string; subjects: string[] }
 
 const t = (id: string, name: string, questions: number, mastery: number): Topic => ({ id, name, questions, mastery });
+
+/** Subjects added with a real bank: sections = the part of the topic before « · » (or one section), topics = bank topics. */
+function fromBank(id: string, name: string, short: string, color: string, bank: Question[]): SubjectNode {
+  const sections = new Map<string, Map<string, number>>();
+  for (const q of bank) {
+    const [sec, rest] = q.topic.includes(" · ") ? q.topic.split(" · ") : [name, q.topic];
+    const m = sections.get(sec) ?? new Map<string, number>();
+    m.set(rest, (m.get(rest) ?? 0) + 1);
+    sections.set(sec, m);
+  }
+  const slug = (x: string) => x.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  return {
+    id, name, short, color,
+    sections: [...sections].map(([sec, topics]) => ({
+      id: `${id}-${slug(sec)}`,
+      name: sec,
+      topics: [...topics].map(([tp, n]) => t(`${id}-${slug(sec)}-${slug(tp)}`, tp, n, 0)),
+    })),
+  };
+}
 
 export const SUBJECT_TREE: SubjectNode[] = [
   {
@@ -34,21 +61,31 @@ export const SUBJECT_TREE: SubjectNode[] = [
     ],
   },
   {
-    id: "history", name: "O‘zbekiston tarixi", short: "TAR", color: "#c58af9",
+    id: "history", name: "Tarix", short: "TAR", color: "#c58af9",
     sections: [
       { id: "ancient", name: "Qadimgi davr", topics: [t("states", "Ilk davlatlar", 34, 40), t("silk", "Buyuk ipak yo‘li", 26, 55)] },
       { id: "medieval", name: "O‘rta asrlar", topics: [t("temurids", "Temuriylar", 44, 47), t("khanates", "Xonliklar", 39, 21)] },
       { id: "modern", name: "Mustaqillik davri", topics: [t("independence", "Mustaqillik", 30, 63)] },
+      { id: "world", name: "Jahon tarixi (Milliy sertifikat)", topics: [t("world", "Jahon tarixi", MILLIY_HISTORY.length, 0)] },
     ],
   },
+  fromBank("english", "Ingliz tili", "ENG", "#ef6f6c", ENGLISH_BANK),
+  fromBank("geography", "Geografiya", "GEO", "#3fb8a9", GEOGRAPHY_BANK),
+  fromBank("chemistry", "Kimyo", "KIM", "#f2c14e", CHEMISTRY_BANK),
+  fromBank("biology", "Biologiya", "BIO", "#8bc34a", BIOLOGY_BANK),
+  fromBank("sat", "SAT", "SAT", "#5c8dff", SAT_BANK),
 ];
 
 export const TRACKS: Track[] = [
-  { id: "dtm", name: "DTM / Milliy sertifikat", description: "Majburiy blok va mutaxassislik fanlari", subjects: ["math", "physics", "uzlang", "history"] },
-  { id: "school", name: "Maktab (5–11 sinf)", description: "Maktab dasturi bo‘yicha takrorlash", subjects: ["math", "physics", "uzlang", "history"] },
-  { id: "sat", name: "SAT", description: "Math, Reading and Writing", subjects: ["math"] },
+  { id: "milliy", name: "Milliy sertifikat", description: "Ingliz tili (CEFR), matematika, tarix, geografiya, kimyo, biologiya", subjects: ["english", "math", "history", "geography", "chemistry", "biology"] },
+  { id: "dtm", name: "DTM", description: "Majburiy blok va mutaxassislik fanlari", subjects: ["math", "physics", "uzlang", "history", "chemistry", "biology", "geography", "english"] },
+  { id: "school", name: "Maktab (5–11 sinf)", description: "Maktab dasturi bo‘yicha takrorlash", subjects: ["math", "physics", "uzlang", "history", "chemistry", "biology", "geography", "english"] },
+  { id: "sat", name: "SAT", description: "Math, Reading and Writing", subjects: ["sat"] },
   { id: "olympiad", name: "Olimpiadalar", description: "Fan olimpiadalariga tayyorlov", subjects: ["math", "physics"] },
 ];
+
+/** The four subjects of the DTM-format mock exam (its score formula only knows these). */
+export const DTM_SUBJECTS = ["math", "physics", "uzlang", "history"];
 
 export const subjectById = (id: string) => SUBJECT_TREE.find((s) => s.id === id) ?? SUBJECT_TREE[0];
 export const allTopics = (subjectId: string) => subjectById(subjectId).sections.flatMap((s) => s.topics.map((tp) => ({ ...tp, section: s.name })));

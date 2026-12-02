@@ -5,8 +5,10 @@ import { z } from "zod";
 import { authRequired } from "../auth.js";
 import * as T from "../teacher/teacher.js";
 import { wrap } from "./wrap.js";
+import { rateLimit } from "../lib/rate-limit.js";
 
-const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+import { SUBJECTS } from "../lib/subjects.js";
+import * as CD from "../teacher/class-duels.js";
 const MODES = ["bullet", "blitz", "rapid"] as const;
 
 const handle = (fn: (req: Request, res: Response) => Promise<unknown>) =>
@@ -23,7 +25,7 @@ const me = (req: Request) => req.user!.id;
 const p = (req: Request, k: string) => String(req.params[k]);
 
 export const teacherRouter = Router();
-teacherRouter.use(["/teacher", "/classes", "/assignments"], authRequired);
+teacherRouter.use(["/teacher", "/classes", "/assignments", "/class-matches"], authRequired);
 
 // ---------- teacher role + question bank ----------
 teacherRouter.post("/teacher/enable", handle(async (req, res) => res.json(await T.enableTeacher(me(req)))));
@@ -110,6 +112,29 @@ teacherRouter.post(
     res.status(201).json(await T.classDuel(p(req, "id"), me(req), body));
   }),
 );
+
+// ---------- teacher-run class duels ----------
+teacherRouter.get("/classes/:id/matches", handle(async (req, res) => res.json(await CD.listMatches(p(req, "id"), me(req)))));
+teacherRouter.post(
+  "/classes/:id/matches",
+  rateLimit(30, 60_000, "class.matches"),
+  handle(async (req, res) => {
+    const pair = z.object({ a: z.string().trim().min(1).max(64), b: z.string().trim().min(1).max(64) });
+    const body = z
+      .object({ pairs: z.array(pair).min(1).max(30).optional(), auto: z.boolean().optional(), subjectId: z.enum(SUBJECTS).optional(), mode: z.enum(MODES), rated: z.boolean().optional() })
+      .refine((b) => b.auto || b.pairs?.length, "pairs_or_auto")
+      .parse(req.body);
+    res.status(201).json(await CD.createMatches(p(req, "id"), me(req), body));
+  }),
+);
+teacherRouter.delete(
+  "/classes/:id/matches/:mid",
+  handle(async (req, res) => {
+    await CD.cancelMatch(p(req, "id"), p(req, "mid"), me(req));
+    res.json({ ok: true });
+  }),
+);
+teacherRouter.get("/class-matches/:mid", handle(async (req, res) => res.json(await CD.getMatch(p(req, "mid"), me(req)))));
 
 // ---------- assignments ----------
 teacherRouter.get("/classes/:id/assignments", handle(async (req, res) => res.json(await T.listAssignments(p(req, "id"), me(req)))));

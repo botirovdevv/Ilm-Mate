@@ -25,3 +25,6 @@ export function isOnline(userId: string) {
 export function disconnectUser(userId: string) {
   io?.in(userRoom(userId)).disconnectSockets(true);
 }
+
+/** The Socket.IO server (null before start-up) — for services that launch duels outside a socket handler. */
+export const getIo = () => io;

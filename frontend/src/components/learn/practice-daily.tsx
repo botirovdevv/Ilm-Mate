@@ -23,7 +23,7 @@ export function PracticeDaily() {
   const [done, setDone] = useState<Record<string, QuizAnswer>>({});
   const q = dailyQuestion(subject, NOW);
   const answer = done[subject];
-  const stats = COMMUNITY[subject];
+  const stats = COMMUNITY[subject] ?? { pct: 55, solved: 640 };
 
   return (
     <div className="space-y-4">

@@ -632,6 +632,8 @@ export async function decideQuestion(
     .update(schema.questions)
     .set({
       status: approve ? "approved" : "rejected",
+      // An approved AI draft has been checked by a person now: it may enter duels like any community question.
+      ...(approve ? { origin: sql`CASE WHEN ${schema.questions.origin} = 'ai' THEN 'community' ELSE ${schema.questions.origin} END` } : {}),
       reviewedBy: actorId,
       reviewedAt: new Date(),
       ...(approve && e.stem ? { stem: e.stem } : {}),

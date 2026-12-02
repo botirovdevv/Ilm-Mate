@@ -5,12 +5,23 @@ import { MATH_BANK } from "./bank/math.js";
 import { PHYSICS_BANK } from "./bank/physics.js";
 import { UZLANG_BANK } from "./bank/uzlang.js";
 import { HISTORY_BANK } from "./bank/history.js";
+import { ENGLISH_BANK } from "./bank/english.js";
+import { GEOGRAPHY_BANK } from "./bank/geography.js";
+import { CHEMISTRY_BANK } from "./bank/chemistry.js";
+import { BIOLOGY_BANK } from "./bank/biology.js";
+import { SAT_BANK } from "./bank/sat.js";
+import { MILLIY_HISTORY, MILLIY_MATH } from "./bank/milliy.js";
 
 export const SUBJECTS: Subject[] = [
   { id: "math", name: "Matematika", track: "DTM" },
   { id: "physics", name: "Fizika", track: "DTM" },
   { id: "uzlang", name: "Ona tili", track: "DTM" },
-  { id: "history", name: "O‘zbekiston tarixi", track: "DTM" },
+  { id: "history", name: "Tarix", track: "DTM" },
+  { id: "english", name: "Ingliz tili", track: "Milliy sertifikat" },
+  { id: "geography", name: "Geografiya", track: "Milliy sertifikat" },
+  { id: "chemistry", name: "Kimyo", track: "Milliy sertifikat" },
+  { id: "biology", name: "Biologiya", track: "Milliy sertifikat" },
+  { id: "sat", name: "SAT", track: "SAT" },
 ];
 
 const q = (
@@ -132,10 +143,15 @@ const ILM_MATE: QuestionSource = { origin: "verified", license: "Ilm-Mate", sour
 const withSource = (list: Question[]) => list.map((x) => ({ ...x, source: x.source ?? ILM_MATE }));
 
 export const QUESTIONS_BY_SUBJECT: Record<string, Question[]> = {
-  math: [...withSource(MATH_QUESTIONS), ...MATH_BANK],
+  math: [...withSource(MATH_QUESTIONS), ...MATH_BANK, ...MILLIY_MATH],
   physics: [...withSource(PHYSICS_QUESTIONS), ...PHYSICS_BANK],
   uzlang: [...withSource(UZLANG_QUESTIONS), ...UZLANG_BANK],
-  history: [...withSource(HISTORY_QUESTIONS), ...HISTORY_BANK],
+  history: [...withSource(HISTORY_QUESTIONS), ...HISTORY_BANK, ...MILLIY_HISTORY],
+  english: ENGLISH_BANK,
+  geography: GEOGRAPHY_BANK,
+  chemistry: CHEMISTRY_BANK,
+  biology: BIOLOGY_BANK,
+  sat: SAT_BANK,
 };
 
 export const ALL_QUESTIONS: Question[] = Object.values(QUESTIONS_BY_SUBJECT).flat();

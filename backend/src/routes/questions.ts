@@ -5,10 +5,13 @@ import { authRequired } from "../auth.js";
 import { rateLimit } from "../lib/rate-limit.js";
 import { HttpError } from "../notebooks/notebooks.js";
 import { bankStats, myQuestions, submitQuestion, withdrawQuestion } from "../questions/questions.js";
+import { aiEnabled, generateQuiz } from "../ai/openai.js";
+import { SUBJECT_NAMES } from "../lib/subjects.js";
+import type { QuestionDraftResponse } from "../contract/events.js";
 import { wrap } from "./wrap.js";
 
 export const questionsRouter = Router();
-const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+import { SUBJECTS } from "../lib/subjects.js";
 
 export const QuestionBody = z.object({
   subjectId: z.enum(SUBJECTS),
@@ -27,6 +30,15 @@ export const QuestionBody = z.object({
     .regex(/^https?:\/\/[^\s]+$/i)
     .optional()
     .or(z.literal("").transform(() => undefined)),
+  aiAssisted: z.boolean().optional(),
+});
+
+const DraftBody = z.object({
+  subjectId: z.enum(SUBJECTS),
+  topic: z.string().trim().max(60).optional(),
+  difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+  count: z.number().int().min(1).max(10),
+  sourceText: z.string().max(20_000).optional(),
 });
 
 const handle = (fn: Parameters<typeof wrap>[0]) =>
@@ -52,6 +64,30 @@ questionsRouter.post(
   authRequired,
   rateLimit(15, 60 * 60_000, "question.submit"),
   handle(async (req, res) => res.status(201).json(await submitQuestion(req.user!.id, QuestionBody.parse(req.body)))),
+);
+
+/** AI drafts for the "Savol qo‘shish" form: nothing is stored; the user edits and sends them with POST /questions. */
+questionsRouter.post(
+  "/ai-draft",
+  authRequired,
+  rateLimit(10, 60 * 60_000, "question.ai-draft"),
+  handle(async (req, res) => {
+    const body = DraftBody.parse(req.body);
+    if (!aiEnabled()) throw new HttpError(503, "ai_disabled");
+    const subject = SUBJECT_NAMES[body.subjectId] ?? body.subjectId;
+    let generated;
+    try {
+      generated = await generateQuiz(body.sourceText ?? "", body.count, subject, body.difficulty, { topic: body.topic, freeform: true });
+    } catch (e) {
+      console.warn("ai-draft failed:", (e as Error).message);
+      throw new HttpError(502, "ai_failed");
+    }
+    if (!generated.length) throw new HttpError(502, "ai_failed");
+    const out: QuestionDraftResponse = {
+      drafts: generated.map((g) => ({ topic: (g.topic || body.topic || subject).slice(0, 60), stem: g.stem, options: g.options, correct: g.correct, explanation: g.explanation })),
+    };
+    res.json(out);
+  }),
 );
 
 questionsRouter.delete(

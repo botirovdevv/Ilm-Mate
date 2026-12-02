@@ -69,9 +69,9 @@ const toPublic = (q: Question): PublicQuestion => ({ id: q.id, type: q.type, ste
 // ---------------------------------------------------------------- users / access
 
 const userRef = (u: Pick<UserRow, "id" | "username" | "name" | "avatarColor">): ClassUser => ({ id: u.id, username: u.username, name: u.name, avatarColor: u.avatarColor });
-const ghost = (id: string): ClassUser => ({ id, username: "deleted", name: "—", avatarColor: "#888888" });
+export const ghost = (id: string): ClassUser => ({ id, username: "deleted", name: "—", avatarColor: "#888888" });
 
-async function userRefs(ids: string[]) {
+export async function userRefs(ids: string[]) {
   const unique = [...new Set(ids)];
   if (!unique.length) return new Map<string, ClassUser>();
   const rows = await db
@@ -110,13 +110,13 @@ async function findClass(id: string) {
   return db.query.classes.findFirst({ where: eq(classes.id, id) });
 }
 
-async function memberIds(classId: string) {
+export async function memberIds(classId: string) {
   const rows = await db.select({ userId: classMembers.userId }).from(classMembers).where(eq(classMembers.classId, classId));
   return rows.map((r) => r.userId);
 }
 
 /** The class + my role in it; 404 for outsiders (the class isn't visible to them). */
-async function access(classId: string, userId: string): Promise<{ cls: ClassRow; role: ClassRole }> {
+export async function access(classId: string, userId: string): Promise<{ cls: ClassRow; role: ClassRole }> {
   const cls = await findClass(classId);
   if (!cls) throw new HttpError(404, "not_found");
   if (cls.teacherId === userId) return { cls, role: "teacher" };
@@ -125,7 +125,7 @@ async function access(classId: string, userId: string): Promise<{ cls: ClassRow;
   return { cls, role: "student" };
 }
 
-async function teacherAccess(classId: string, userId: string) {
+export async function teacherAccess(classId: string, userId: string) {
   const a = await access(classId, userId);
   if (a.role !== "teacher") throw new HttpError(403, "forbidden");
   return a.cls;

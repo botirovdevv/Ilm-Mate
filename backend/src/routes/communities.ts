@@ -35,7 +35,7 @@ import {
 import { wrap } from "./wrap.js";
 
 export const communitiesRouter = Router();
-const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+import { SUBJECTS } from "../lib/subjects.js";
 
 /** wrap() + CommunityError → its status and `{ error }`. */
 const cw = (fn: (req: Request, res: Response) => Promise<unknown>) =>

@@ -25,7 +25,7 @@ import { canChallenge, canMessage, canSendFriendRequest } from "../social/privac
 import { rateLimit } from "../lib/rate-limit.js";
 
 export const social = Router();
-const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+import { SUBJECTS } from "../lib/subjects.js";
 const F = schema.friendships;
 
 // ---------- Helpers ----------

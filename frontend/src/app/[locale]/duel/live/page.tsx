@@ -9,11 +9,12 @@ import { toast } from "sonner";
 import { Link, useRouter } from "@/i18n/navigation";
 import { createDuelTransport, type DuelTransport } from "@/lib/realtime";
 import { ensureLogin, USE_BACKEND } from "@/lib/backend";
+import { getClassMatch } from "@/lib/api/teacher-server";
 import { useDuel } from "@/lib/stores/duel-store";
 import { DuelView } from "@/components/game/duel-view";
 import { useSession } from "@/lib/stores/session-store";
 import { type DuelMode, type PlayerSummary } from "@/lib/types/domain";
-import type { ChallengeErrorReason } from "@/lib/types/events";
+import type { ChallengeErrorReason, ClassMatchErrorReason, ClassMatchInfo } from "@/lib/types/events";
 import { PressKey, pressKey } from "@/components/game/press-key";
 import { PlayerAvatar } from "@/components/game/player-avatar";
 
@@ -39,6 +40,10 @@ function LiveDuel() {
   // Tournament game (/t/:id paired me): re-sync that duel. Real backend only.
   const tournament = USE_BACKEND ? params.get("tournament") : null;
   const [challengeError, setChallengeError] = useState<ChallengeErrorReason | null>(null);
+  // Teacher-run class duel: wait until the paired classmate is on this screen too. Mock mode plays a bot.
+  const classMatchId = USE_BACKEND ? params.get("classMatch") : null;
+  const [classMatch, setClassMatch] = useState<ClassMatchInfo | null>(null);
+  const [classError, setClassError] = useState<ClassMatchErrorReason | null>(null);
 
   const me = useSession((s) => s.user);
   const duel = useDuel();
@@ -76,6 +81,8 @@ function LiveDuel() {
           } else setTimeout(() => router.replace(`/duel/${p.duelId}/result`), 900);
         }),
         t.on("challenge.error", (p) => setChallengeError(p.reason)),
+        t.on("classduel.update", (p) => p.id === classMatchId && setClassMatch(p)),
+        t.on("classduel.error", (p) => p.matchId === classMatchId && setClassError(p.reason)),
       ];
       let noGame: ReturnType<typeof setTimeout> | null = null;
       if (tournament) {
@@ -84,6 +91,10 @@ function LiveDuel() {
         t.emit("tournament.watch", { tournamentId: tournament });
         noGame = setTimeout(() => !useDuel.getState().match && router.replace(`/t/${tournament}`), 6000);
       } else if (challenge) t.emit(isHost ? "challenge.wait" : "challenge.accept", { code: challenge });
+      else if (classMatchId) {
+        void getClassMatch(classMatchId).then(setClassMatch, () => setClassError("not_found"));
+        t.emit("classduel.ready", { matchId: classMatchId });
+      } else if (params.get("classMatch")) t.emit("queue.join", { subjectId, mode, rated: false, language: "uz", vsBot: true });
       else t.emit("queue.join", { subjectId, mode, rated: vsBot ? false : rated, language: "uz", vsBot });
       cleanup = () => {
         if (noGame) clearTimeout(noGame);
@@ -148,7 +159,18 @@ function LiveDuel() {
           }}
         />
       )}
-      {!challengeError && duel.phase === "queue" && !challenge && (
+      {classError && duel.phase === "queue" && <ClassMatchErrorView reason={classError} />}
+      {!classError && duel.phase === "queue" && classMatchId && (
+        <ClassMatchWaitView
+          match={classMatch}
+          meId={me.id}
+          onCancel={() => {
+            transport.current?.emit("queue.leave");
+            router.replace("/classes");
+          }}
+        />
+      )}
+      {!challengeError && duel.phase === "queue" && !challenge && !classMatchId && (
         <QueueView
           me={me}
           onCancel={() => {
@@ -167,6 +189,64 @@ function LiveDuel() {
       {(duel.phase === "question" || duel.phase === "reveal" || duel.phase === "ended") &&
         duel.match && <DuelView transport={transport} mode={mode} />}
     </main>
+  );
+}
+
+const CLASS_ERRORS: Record<ClassMatchErrorReason, string> = {
+  not_found: "Bunday sinf dueli topilmadi.",
+  not_yours: "Bu duel sizga tayinlanmagan.",
+  expired: "Duel muddati tugadi (10 daqiqa). Ustozdan qayta tayinlashni so‘rang.",
+  cancelled: "Ustoz bu duelni bekor qildi.",
+  finished: "Bu duel allaqachon tugagan.",
+  busy: "Siz hozir boshqa duelda o‘ynayapsiz.",
+};
+
+function ClassMatchErrorView({ reason }: { reason: ClassMatchErrorReason }) {
+  return (
+    <section className="flex flex-1 flex-col items-center justify-center gap-5 px-6 text-center">
+      <p className="text-[16px] text-fg-muted">{CLASS_ERRORS[reason]}</p>
+      <Link href="/classes" className={pressKey({ tone: "primary", size: "lg" })}>Sinfga qaytish</Link>
+    </section>
+  );
+}
+
+function ClassMatchWaitView({ match, meId, onCancel }: { match: ClassMatchInfo | null; meId: string; onCancel: () => void }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const mine = match ? (match.a.user.id === meId ? match.a : match.b) : null;
+  const other = match ? (match.a.user.id === meId ? match.b : match.a) : null;
+  const left = match ? Math.max(0, Math.round((match.expiresAt - now) / 1000)) : 0;
+  return (
+    <section className="flex flex-1 flex-col justify-center gap-8 px-6">
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-fg-muted">{match ? `${match.className} · ustoz dueli` : "Sinf dueli"}</p>
+        <h1 className="text-[28px] font-semibold leading-tight tracking-[-0.02em] text-fg">
+          {other?.ready ? "Raqib tayyor — boshlanmoqda…" : "Sinfdoshingiz kutilmoqda"}
+        </h1>
+        {match && (
+          <p className="tabular text-sm text-fg-muted">
+            U ham duel sahifasini ochishi bilan duel boshlanadi · {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+          </p>
+        )}
+      </div>
+      {mine && other && (
+        <div className="divide-y divide-line rounded-2xl border-[1.5px] border-line">
+          {[mine, other].map((s, i) => (
+            <div key={s.user.id} className="flex items-center gap-4 px-4 py-4">
+              <PlayerAvatar name={s.user.name} color={s.user.avatarColor} size={44} ring={i === 0 ? "var(--brand)" : "var(--opp)"} />
+              <p className="min-w-0 flex-1 truncate text-[17px] font-semibold text-fg">{i === 0 ? "Siz" : s.user.name}</p>
+              <span className={`text-sm font-bold ${s.ready || i === 0 ? "text-ok" : "text-fg-muted"}`}>{s.ready || i === 0 ? "Tayyor" : "Kutilmoqda"}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <PressKey tone="plain" size="lg" onClick={onCancel} className="self-start">
+        Chiqish
+      </PressKey>
+    </section>
   );
 }
 

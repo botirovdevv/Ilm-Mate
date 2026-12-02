@@ -10,6 +10,27 @@ Last updated: 2026-12-02. Read `CLAUDE.md` first (stack, commands, rules, endpoi
 
 **Suggested next task:** review comments and reports on the real API (`useComments`/`addComment`/`report` in `frontend/src/lib/api/index.ts` → `/api/duels/:id/comments`, `/api/reports`), following the server/mock split in `frontend/src/lib/api/server.ts` and `social-server.ts`. Friends, messages, notifications, daily-duel notifications, weekly leagues, the AI Notebook and communities are done (see "Social layer", "Daily-duel notifications + weekly XP leagues", "AI Notebook" and "Communities" below).
 
+## New subjects, full AI quizzes, AI question drafts, teacher-run class duels (2026-12-02)
+- **Subjects**: one list in `src/lib/subjects.ts` (math, physics, uzlang, history + english (CEFR, Milliy sertifikat), geography,
+  chemistry, biology, sat). Banks in `src/db/bank/{chemistry,biology,geography,english,sat,milliy}.ts` (mirrored in
+  `frontend/src/mocks/bank/`), 543 seed questions total; sources/licences in `SRC` (OpenStax CC BY, Wikipedia CC BY-SA,
+  Ilm-Mate originals in the SAT / Milliy sertifikat formats — no exam items copied). `db:seed` also backfills rating rows for
+  every existing user. Frontend: `SUBJECT_TREE` + tracks "Milliy sertifikat" and "SAT" in `mocks/db/content.ts`.
+- **AI quiz size**: `generateQuiz` (ai/openai.ts) parses messy model output and asks again (max 3 rounds) when it gets fewer
+  than asked; `buildQuiz` (ai/quiz.ts) tops up from the bank → notebook quizzes / `POST /ai/quiz` always return the requested
+  count when the bank allows. `NotebookQuizInfo.source` gains `mixed`.
+- **Questions**: `POST /questions/ai-draft` (503 `ai_disabled` without a key, nothing stored); `QuestionSubmitPayload.aiAssisted`
+  → origin `ai` + pending; approval turns it into `community`. Teachers' questions are now approved at once (staff).
+- **Class duels**: table `class_duels`, `src/teacher/class-duels.ts`, REST `GET/POST /classes/:id/matches`,
+  `DELETE /classes/:id/matches/:mid`, `GET /class-matches/:mid`, socket `classduel.ready` → `classduel.update` /
+  `classduel.error`, notification kind `class_duel`, `DuelSource` `class`. Waiting students are in memory (single instance).
+  Frontend: teacher page tab "Duellar" (`components/staff/teacher-duels.tsx`, polls every 2 s; mock mode simulates),
+  student waiting screen on `/duel/live?classMatch=<id>`.
+- Deploy: `db:push` (new table + enum values) and `db:seed` (new banks + rating backfill).
+- Verified: `smoke:classduels`, `test:aiquiz`, `smoke`, `smoke:notebooks`, `smoke:safety`, `smoke:teacher`, `smoke:moderation`,
+  `smoke:livequiz`, `check:questions`, both typechecks, contract diff, `pnpm check`; Chrome (real mode): pair everyone → live
+  score 0:2 (3/7) → finished 1:3 with result link; student waiting screen; AI tab offline message; chemistry practice renders.
+
 ## Done and verified
 - PostgreSQL schema + idempotent seed: 34 questions (4 subjects), 12 demo users, 4 bot users, ratings for every subject × mode.
 - Dev auth (JWT), REST: profile/ratings, duel history, full duel record for Review, leaderboard (region/friends scopes), friends, review comments, reports.

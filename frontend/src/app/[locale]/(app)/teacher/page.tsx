@@ -13,12 +13,13 @@ import { createClass, deleteClass, enableTeacher, teacherErrorText, useAssignmen
 import { TeacherStudents } from "@/components/staff/teacher-students";
 import { TeacherAssignments } from "@/components/staff/teacher-assignments";
 import { TeacherAnalytics } from "@/components/staff/teacher-analytics";
+import { TeacherDuels } from "@/components/staff/teacher-duels";
 import { cn } from "@/lib/utils";
 import { CreateTournamentModal } from "@/components/learn/tournament-create";
 import { CAN_CREATE_TOURNAMENTS } from "@/lib/api/tournaments";
 
-type Tab = "students" | "assignments" | "analytics" | "more";
-const TABS: Tab[] = ["students", "assignments", "analytics", "more"];
+type Tab = "students" | "assignments" | "duels" | "analytics" | "more";
+const TABS: Tab[] = ["students", "assignments", "duels", "analytics", "more"];
 
 export default function TeacherPage() {
   return (
@@ -92,6 +93,7 @@ function TeacherView({ initialClass, initialTab }: { initialClass: string | null
               options={[
                 { value: "students", label: "O‘quvchilar", count: cls.studentCount },
                 { value: "assignments", label: "Topshiriqlar", count: assignments.length },
+                { value: "duels", label: "Duellar" },
                 { value: "analytics", label: "Tahlil" },
                 { value: "more", label: "Ko‘proq" },
               ]}
@@ -99,8 +101,9 @@ function TeacherView({ initialClass, initialTab }: { initialClass: string | null
             <div className="py-3">
               {tab === "students" && <TeacherStudents key={cls.id} cls={cls} />}
               {tab === "assignments" && <TeacherAssignments key={cls.id} cls={cls} />}
+              {tab === "duels" && <TeacherDuels key={cls.id} cls={cls} />}
               {tab === "analytics" && <TeacherAnalytics key={cls.id} cls={cls} />}
-              {tab === "more" && <MoreTab cls={cls} onDeleted={() => setSelected(null)} />}
+              {tab === "more" && <MoreTab cls={cls} onDeleted={() => setSelected(null)} onDuels={() => setTab("duels")} />}
             </div>
           </section>
         </>
@@ -181,7 +184,7 @@ function ClassStats({ cls }: { cls: ClassInfo }) {
   );
 }
 
-function MoreTab({ cls, onDeleted }: { cls: ClassInfo; onDeleted: () => void }) {
+function MoreTab({ cls, onDeleted, onDuels }: { cls: ClassInfo; onDeleted: () => void; onDuels: () => void }) {
   const router = useRouter();
   const [tourney, setTourney] = useState(false);
   const key = cn(pressKey({ tone: "plain", size: "lg", block: true }), "h-14 justify-start gap-3 px-5 text-[17px]");
@@ -201,7 +204,7 @@ function MoreTab({ cls, onDeleted }: { cls: ClassInfo; onDeleted: () => void }) 
         <Trophy className="!size-5" /> Sinf turniri
       </PressKey>
       {tourney && <CreateTournamentModal open onClose={() => setTourney(false)} cls={{ id: cls.id, name: cls.name }} defaultSubject={cls.subjectId} />}
-      <Link href={`/classes?c=${cls.id}&tab=students`} className={key}><Swords className="!size-6 text-[#e8a33d]" /> Sinf ichi duellar</Link>
+      <button type="button" onClick={onDuels} className={key}><Swords className="!size-6 text-[#e8a33d]" /> Sinf ichi duellar</button>
       <Link href="/rooms" className={key}><DoorOpen className="!size-6 text-[#6aa6ff]" /> Dars room’i</Link>
       <Link href="/teacher/questions" className={key}><FileUp className="!size-6 text-[#c58af9]" /> Savol yuklash</Link>
       <PressKey

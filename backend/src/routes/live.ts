@@ -8,7 +8,7 @@ import { createSession, getSession, history, joinSession, leaveSession, mySessio
 import { wrap } from "./wrap.js";
 
 export const liveRouter = Router();
-const SUBJECTS = ["math", "physics", "uzlang", "history"] as const;
+import { SUBJECTS } from "../lib/subjects.js";
 
 const handle = (fn: Parameters<typeof wrap>[0]) =>
   wrap(async (req, res) => {

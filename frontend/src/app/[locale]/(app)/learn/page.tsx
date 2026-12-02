@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FilePlus } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { pressKey } from "@/components/game/press-key";
 import { Tabs } from "@/components/kit";
@@ -9,7 +9,7 @@ import { nextTopic, subjectStats } from "@/lib/api/learn";
 import { TRACKS, subjectById } from "@/mocks/db/content";
 import { cn } from "@/lib/utils";
 
-const SHORT: Record<string, string> = { dtm: "DTM", school: "Maktab", sat: "SAT", olympiad: "Olimpiada" };
+const SHORT: Record<string, string> = { milliy: "Milliy sertifikat", dtm: "DTM", school: "Maktab", sat: "SAT", olympiad: "Olimpiada" };
 
 /** chess.com Learn: big card per subject with a progress bar and one "Davom etish" key. */
 export default function LearnPage() {
@@ -18,7 +18,12 @@ export default function LearnPage() {
 
   return (
     <div className="mx-auto max-w-[900px] space-y-4">
-      <h1 className="text-[24px] font-bold text-fg">Fanlar</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-[24px] font-bold text-fg">Fanlar</h1>
+        <Link href="/questions/new" className={cn(pressKey({ tone: "plain", size: "md" }), "font-bold")}>
+          <FilePlus /> Savol qo‘shish
+        </Link>
+      </div>
       <Tabs value={trackId} onChange={setTrackId} options={TRACKS.map((t) => ({ value: t.id, label: SHORT[t.id] ?? t.name }))} />
       <div className="grid gap-4 sm:grid-cols-2">
         {track.subjects.map((sid) => {

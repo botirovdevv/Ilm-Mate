@@ -30,7 +30,7 @@ const TOOLS: { kind: ToolKind; label: string; icon: typeof Layers }[] = [
 ];
 const toolMeta = (k: ToolKind) => TOOLS.find((t) => t.kind === k)!;
 
-const COUNTS = ["5", "10", "15"] as const;
+const COUNTS = ["5", "10", "15", "20"] as const;
 const LEVELS = [
   { value: "easy", label: "Oson" },
   { value: "medium", label: "O‘rta" },
@@ -63,9 +63,9 @@ export function StudioPanel({ nb }: { nb: Notebook }) {
     if (!ready) return toast.error("Avval manba yuklang");
     setGen({ startedAt: Date.now(), step: 0 });
     try {
-      const id = await generateQuiz(nb.id, Number(count), level);
+      const { id, count: got } = await generateQuiz(nb.id, Number(count), level);
       setLevels((l) => ({ ...l, [id]: level }));
-      toast.success(`${count} ta savol tayyor`);
+      toast.success(`${got} ta savol tayyor`);
     } catch {
       toast.error("Test yaratib bo‘lmadi — qayta urinib ko‘ring");
     } finally {
