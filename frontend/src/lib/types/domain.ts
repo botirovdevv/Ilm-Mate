@@ -2,7 +2,7 @@
 
 export type Locale = "uz" | "ru" | "en";
 export type DuelMode = "bullet" | "blitz" | "rapid" | "daily";
-export type QuestionType = "mcq" | "multi" | "numeric" | "true_false" | "fill";
+export type QuestionType = "mcq" | "multi" | "numeric" | "true_false" | "fill" | "match";
 export type DifficultyLabel = "easy" | "medium" | "hard";
 
 export interface QuestionOption {
@@ -16,6 +16,8 @@ export interface PublicQuestion {
   type: QuestionType;
   stem: string; // Markdown + LaTeX
   options: QuestionOption[];
+  /** match: the left column (right column = options); correctAnswer then holds one option id per left item, in order. */
+  matchLeft?: string[];
   topic: string;
   difficultyLabel: DifficultyLabel;
 }

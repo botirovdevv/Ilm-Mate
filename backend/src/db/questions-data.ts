@@ -1,4 +1,5 @@
-// Seed question bank: the original 34 (mirrored in frontend/src/mocks/questions.ts) + the sourced bank in ./bank/.
+// Seed question bank: the original 34 (mirrored in frontend/src/mocks/questions.ts) + the sourced bank in ./bank/
+// (incl. extra-*.ts: 30 DTM-format questions per subject).
 // Source of truth is the DB; `pnpm db:seed` upserts these. `pnpm check:questions` validates them.
 import type { Question, QuestionSource, Subject } from "../contract/domain.js";
 import { MATH_BANK } from "./bank/math.js";
@@ -11,6 +12,9 @@ import { CHEMISTRY_BANK } from "./bank/chemistry.js";
 import { BIOLOGY_BANK } from "./bank/biology.js";
 import { SAT_BANK } from "./bank/sat.js";
 import { MILLIY_HISTORY, MILLIY_MATH } from "./bank/milliy.js";
+import { BIOLOGY_DTM, CHEMISTRY_DTM, MATH_DTM, PHYSICS_DTM } from "./bank/extra-stem.js";
+import { GEOGRAPHY_DTM, HISTORY_DTM } from "./bank/extra-hum.js";
+import { ENGLISH_DTM, SAT_DTM, UZLANG_DTM } from "./bank/extra-lang.js";
 
 export const SUBJECTS: Subject[] = [
   { id: "math", name: "Matematika", track: "DTM" },
@@ -143,15 +147,15 @@ const ILM_MATE: QuestionSource = { origin: "verified", license: "Ilm-Mate", sour
 const withSource = (list: Question[]) => list.map((x) => ({ ...x, source: x.source ?? ILM_MATE }));
 
 export const QUESTIONS_BY_SUBJECT: Record<string, Question[]> = {
-  math: [...withSource(MATH_QUESTIONS), ...MATH_BANK, ...MILLIY_MATH],
-  physics: [...withSource(PHYSICS_QUESTIONS), ...PHYSICS_BANK],
-  uzlang: [...withSource(UZLANG_QUESTIONS), ...UZLANG_BANK],
-  history: [...withSource(HISTORY_QUESTIONS), ...HISTORY_BANK, ...MILLIY_HISTORY],
-  english: ENGLISH_BANK,
-  geography: GEOGRAPHY_BANK,
-  chemistry: CHEMISTRY_BANK,
-  biology: BIOLOGY_BANK,
-  sat: SAT_BANK,
+  math: [...withSource(MATH_QUESTIONS), ...MATH_BANK, ...MILLIY_MATH, ...MATH_DTM],
+  physics: [...withSource(PHYSICS_QUESTIONS), ...PHYSICS_BANK, ...PHYSICS_DTM],
+  uzlang: [...withSource(UZLANG_QUESTIONS), ...UZLANG_BANK, ...UZLANG_DTM],
+  history: [...withSource(HISTORY_QUESTIONS), ...HISTORY_BANK, ...MILLIY_HISTORY, ...HISTORY_DTM],
+  english: [...ENGLISH_BANK, ...ENGLISH_DTM],
+  geography: [...GEOGRAPHY_BANK, ...GEOGRAPHY_DTM],
+  chemistry: [...CHEMISTRY_BANK, ...CHEMISTRY_DTM],
+  biology: [...BIOLOGY_BANK, ...BIOLOGY_DTM],
+  sat: [...SAT_BANK, ...SAT_DTM],
 };
 
 export const ALL_QUESTIONS: Question[] = Object.values(QUESTIONS_BY_SUBJECT).flat();

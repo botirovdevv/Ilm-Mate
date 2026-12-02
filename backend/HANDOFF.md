@@ -267,3 +267,7 @@ questions (upsert). Make sure `JWT_SECRET` is ≥ 32 chars (startup warns) and c
 
 Not done yet: parental controls (placeholder only), Redis for rate limits / live quiz sessions when scaling out, token
 revocation on password change, a full rating-history page, persisted flashcards / spaced repetition.
+
+## 2026-12-02 — DTM / Milliy sertifikat format
+- +270 original MCQ (30 per subject) in `src/db/bank/extra-{stem,hum,lang}.ts` (mirrored in `frontend/src/mocks/bank/`). Production needs `pnpm db:seed` to get them.
+- Contract: `QuestionType` gained `"match"` and `PublicQuestion.matchLeft?`. Match / numeric tasks (Milliy math 33–45) live only in `frontend/src/mocks/bank/exam-milliy.ts` and the client mock exam; they are not seeded, so duels / daily / live quiz still see MCQ only.

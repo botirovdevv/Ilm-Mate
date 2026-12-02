@@ -1,6 +1,10 @@
 import type { Question, Subject } from "@/lib/types/domain";
 import { MATH_BANK } from "./bank/math";
 import { PHYSICS_BANK } from "./bank/physics";
+import { BIOLOGY_DTM, CHEMISTRY_DTM, MATH_DTM, PHYSICS_DTM } from "./bank/extra-stem";
+import { GEOGRAPHY_DTM, HISTORY_DTM } from "./bank/extra-hum";
+import { ENGLISH_DTM, SAT_DTM, UZLANG_DTM } from "./bank/extra-lang";
+import { MILLIY_MATCH, MILLIY_OPEN } from "./bank/exam-milliy";
 import { UZLANG_BANK } from "./bank/uzlang";
 import { HISTORY_BANK } from "./bank/history";
 import { ENGLISH_BANK } from "./bank/english";
@@ -137,16 +141,19 @@ export const HISTORY_QUESTIONS: Question[] = [
 ];
 
 export const QUESTIONS_BY_SUBJECT: Record<string, Question[]> = {
-  math: [...MATH_QUESTIONS, ...MATH_BANK, ...MILLIY_MATH],
-  physics: [...PHYSICS_QUESTIONS, ...PHYSICS_BANK],
-  uzlang: [...UZLANG_QUESTIONS, ...UZLANG_BANK],
-  history: [...HISTORY_QUESTIONS, ...HISTORY_BANK, ...MILLIY_HISTORY],
-  english: ENGLISH_BANK,
-  geography: GEOGRAPHY_BANK,
-  chemistry: CHEMISTRY_BANK,
-  biology: BIOLOGY_BANK,
-  sat: SAT_BANK,
+  math: [...MATH_QUESTIONS, ...MATH_BANK, ...MILLIY_MATH, ...MATH_DTM],
+  physics: [...PHYSICS_QUESTIONS, ...PHYSICS_BANK, ...PHYSICS_DTM],
+  uzlang: [...UZLANG_QUESTIONS, ...UZLANG_BANK, ...UZLANG_DTM],
+  history: [...HISTORY_QUESTIONS, ...HISTORY_BANK, ...MILLIY_HISTORY, ...HISTORY_DTM],
+  english: [...ENGLISH_BANK, ...ENGLISH_DTM],
+  geography: [...GEOGRAPHY_BANK, ...GEOGRAPHY_DTM],
+  chemistry: [...CHEMISTRY_BANK, ...CHEMISTRY_DTM],
+  biology: [...BIOLOGY_BANK, ...BIOLOGY_DTM],
+  sat: [...SAT_BANK, ...SAT_DTM],
 };
 
-export const ALL_QUESTIONS: Question[] = Object.values(QUESTIONS_BY_SUBJECT).flat();
+/** Mock-exam-only task types (match / numeric): findable by id, but kept out of practice, daily and duel pools. */
+export const EXAM_ONLY_QUESTIONS: Question[] = [...MILLIY_MATCH, ...MILLIY_OPEN];
+
+export const ALL_QUESTIONS: Question[] = [...Object.values(QUESTIONS_BY_SUBJECT).flat(), ...EXAM_ONLY_QUESTIONS];
 export const questionById = (id: string) => ALL_QUESTIONS.find((x) => x.id === id);
