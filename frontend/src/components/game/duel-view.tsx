@@ -41,6 +41,8 @@ export function DuelView({
   const total = match.totalQuestions;
   const windowMs = MODE_CONFIG[mode].secondsPerQuestion * 1000;
   const result = d.phase === "reveal" ? d.lastResult : null;
+  // The opponent's verdict for the revealed question; it can arrive after mine (independent pace).
+  const oppPip = result ? d.pips.opponent[result.index] : undefined;
   const [confirmResign, setConfirmResign] = useState(false);
 
   const submit = () => {
@@ -124,7 +126,7 @@ export function DuelView({
                 const isSel = d.selected === o.id;
                 const isCorrect = result?.correctAnswer.includes(o.id);
                 const isMyWrong = result && isSel && !isCorrect;
-                const oppPicked = result?.opponent.answer?.includes(o.id);
+                const oppPicked = result?.opponent?.answer?.includes(o.id);
                 return (
                   <button
                     key={o.id}
@@ -206,7 +208,8 @@ export function DuelView({
                 )}
               </p>
               <p className="text-sm text-fg-muted">
-                {match.opponent.name}: {result.opponent.isCorrect ? t("correct") : t("wrong")}
+                {match.opponent.name}:{" "}
+                {oppPip === "correct" ? t("correct") : oppPip === "wrong" ? t("wrong") : t("opponentPending")}
               </p>
             </div>
           </motion.div>

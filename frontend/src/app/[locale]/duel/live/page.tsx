@@ -63,7 +63,7 @@ function LiveDuel() {
         t.on("question.show", (p) =>
           useDuel.getState().onQuestion(p.index, p.question, p.deadline, p.serverNow),
         ),
-        t.on("opponent.answered", () => useDuel.getState().onOpponentAnswered()),
+        t.on("opponent.answered", (p) => useDuel.getState().onOpponentAnswered(p)),
         t.on("question.result", (p) => useDuel.getState().onResult(p)),
         t.on("reaction.send", (p) => useDuel.getState().onReaction(p.from, p.code)),
         t.on("duel.end", (p) => {

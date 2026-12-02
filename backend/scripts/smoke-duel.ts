@@ -24,7 +24,7 @@ function player(name: string, token: string, accuracy: number) {
       const opt = p.question.options[Math.floor(Math.random() * p.question.options.length)];
       s.emit("answer.submit", { questionId: p.question.id, answer: [opt.id], confident: false });
     });
-    s.on("question.result", (p: any) => log.push(`q${p.index + 1}: me ${p.me.isCorrect ? "✓" : "✗"} opp ${p.opponent.isCorrect ? "✓" : "✗"} · ${p.score.me}:${p.score.opponent}`));
+    s.on("question.result", (p: any) => log.push(`q${p.index + 1}: me ${p.me.isCorrect ? "✓" : "✗"} opp ${p.opponent ? (p.opponent.isCorrect ? "✓" : "✗") : "…"} · ${p.score.me}:${p.score.opponent}`));
     s.on("duel.end", (p: any) => { log.push(`END ${p.outcome} ${p.score.me}:${p.score.opponent} rating ${p.rating.before}→${p.rating.after} suspicious ${p.integrity?.me?.suspicious} [${p.integrity?.me?.reasons?.join(",") ?? "?"}]`); resolve({ duelId, end: p }); s.close(); });
   });
   void accuracy;

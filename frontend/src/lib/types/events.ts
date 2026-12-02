@@ -42,6 +42,10 @@ export interface AnswerSubmitPayload {
 
 export interface OpponentAnsweredPayload {
   index: number;
+  /** Whether the opponent got question `index` right (never which option they picked). */
+  isCorrect?: boolean;
+  /** The opponent's running score after this answer. */
+  score?: number;
 }
 
 export interface PlayerQuestionResult {
@@ -56,7 +60,9 @@ export interface QuestionResultPayload {
   index: number;
   correctAnswer: string[];
   me: PlayerQuestionResult;
-  opponent: PlayerQuestionResult;
+  /** null while the opponent has not answered this question yet (players move at their own pace);
+   *  their result then arrives later in `opponent.answered`. */
+  opponent: PlayerQuestionResult | null;
   score: { me: number; opponent: number };
 }
 

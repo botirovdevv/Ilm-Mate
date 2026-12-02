@@ -142,7 +142,7 @@ export function AppMockup() {
         s.markSubmitted();
         break;
       case "opponent":
-        s.onOpponentAnswered();
+        s.onOpponentAnswered({ index: 6 });
         break;
       case "reveal":
         s.onResult({

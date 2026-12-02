@@ -11,6 +11,7 @@
     "db:push": "tsx src/db/extensions.ts && drizzle-kit push",
     "db:seed": "tsx src/db/seed.ts",
     "smoke": "tsx scripts/smoke-duel.ts",
+    "smoke:pace": "tsx scripts/smoke-duel-pace.ts",
     "test:auth": "tsx scripts/test-auth.ts",
     "test:email": "tsx scripts/test-email.ts",
     "smoke:social": "tsx scripts/smoke-social.ts",
