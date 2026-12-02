@@ -62,7 +62,7 @@ export function AppSidebar() {
                 aria-expanded={isOpen}
                 className={cn(
                   "flex h-12 items-center gap-3 rounded-md px-3 text-[17px] font-bold transition-colors",
-                  active || isOpen ? "bg-black/25 text-fg" : "text-fg/90 hover:bg-black/20 hover:text-fg",
+                  active || isOpen ? "bg-sunk text-fg" : "text-fg/90 hover:bg-hover hover:text-fg",
                 )}
               >
                 <Icon className="size-6" style={{ color: s.color }} strokeWidth={2.25} />
@@ -73,10 +73,10 @@ export function AppSidebar() {
                 <div
                   role="menu"
                   onMouseEnter={() => show(s.key)}
-                  className="absolute left-full top-0 z-50 ml-1 w-[264px] rounded-lg border border-black/30 bg-[color-mix(in_oklab,var(--sidebar)_88%,black)] p-1.5 shadow-[0_16px_40px_rgba(0,0,0,.45)]"
+                  className="absolute left-full top-0 z-50 ml-1 w-[264px] rounded-lg border border-line bg-elev p-1.5 shadow-[0_16px_40px_rgba(0,0,0,.14)] dark:bg-[color-mix(in_oklab,var(--sidebar)_88%,black)] dark:shadow-[0_16px_40px_rgba(0,0,0,.45)]"
                 >
                   {s.groups.map((g, gi) => (
-                    <div key={gi} className={cn(gi > 0 && "mt-1.5 border-t border-white/10 pt-1.5")}>
+                    <div key={gi} className={cn(gi > 0 && "mt-1.5 border-t border-line pt-1.5")}>
                       {g.filter((leaf) => allowed(leaf.key)).map((leaf) => {
                         const LeafIcon = leaf.icon;
                         return (
@@ -85,7 +85,7 @@ export function AppSidebar() {
                             role="menuitem"
                             href={leaf.href}
                             onClick={() => setOpen(null)}
-                            className="flex h-11 items-center gap-3 rounded-md px-3 text-[15px] font-semibold text-fg transition-colors hover:bg-white/10"
+                            className="flex h-11 items-center gap-3 rounded-md px-3 text-[15px] font-semibold text-fg transition-colors hover:bg-hover"
                           >
                             <LeafIcon className="size-5" style={{ color: leaf.color }} strokeWidth={2.25} />
                             <span className="flex-1">{leaf.label}</span>
@@ -108,14 +108,14 @@ export function AppSidebar() {
         <button
           onClick={() => openCommand(true)}
           onMouseEnter={() => setOpen(null)}
-          className="flex h-11 w-full items-center gap-3 rounded-md px-3 text-[16px] font-semibold text-fg-muted transition-colors hover:bg-black/20 hover:text-fg"
+          className="flex h-11 w-full items-center gap-3 rounded-md px-3 text-[16px] font-semibold text-fg-muted transition-colors hover:bg-hover hover:text-fg"
         >
           <Search className="size-5" />
           Qidirish
         </button>
         <Link
           href={`/profile/${user.username}`}
-          className="flex h-11 items-center gap-3 rounded-md px-2 transition-colors hover:bg-black/20"
+          className="flex h-11 items-center gap-3 rounded-md px-2 transition-colors hover:bg-hover"
         >
           <PlayerAvatar name={user.name} color={user.avatarColor} size={28} className="rounded-md" />
           <span className="min-w-0 flex-1 truncate text-[16px] font-bold text-fg">{user.username}</span>
@@ -134,7 +134,7 @@ export function AppSidebar() {
             aria-label={label}
             title={label}
             className={cn(
-              "relative grid size-9 place-items-center rounded-md transition-colors hover:bg-black/20 hover:text-fg",
+              "relative grid size-9 place-items-center rounded-md transition-colors hover:bg-hover hover:text-fg",
               isActive(pathname, href) ? "text-fg" : "text-fg-muted",
             )}
           >

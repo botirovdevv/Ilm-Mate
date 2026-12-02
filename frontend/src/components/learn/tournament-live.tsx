@@ -15,7 +15,7 @@ const firstName = (name: string) => name.split(" ")[0];
 const pts = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1).replace(".5", "½").replace(/^0½$/, "½"));
 
 function Panel({ className, children }: { className?: string; children: React.ReactNode }) {
-  return <div className={cn("overflow-hidden rounded-md bg-black/15", className)}>{children}</div>;
+  return <div className={cn("overflow-hidden rounded-md bg-sunk", className)}>{children}</div>;
 }
 
 function useMe() {
@@ -107,7 +107,7 @@ function GameRow({ g, me, live }: { g: TournamentGame; me: string; live: boolean
   const cls = cn("grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-2.5 text-[13.5px]", (g.a.id === me || g.b?.id === me) && "bg-brand-tint");
   return g.duelId && g.status === "done" ? (
     <li>
-      <Link href={`/duel/${g.duelId}/result`} className={cn(cls, "hover:bg-black/15")}>{body}</Link>
+      <Link href={`/duel/${g.duelId}/result`} className={cn(cls, "hover:bg-hover")}>{body}</Link>
     </li>
   ) : (
     <li className={cls}>{body}</li>

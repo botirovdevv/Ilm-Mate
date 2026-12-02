@@ -96,7 +96,7 @@ export function FormatHelp({ only, prize, className }: { only?: TournamentFormat
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Formatlar haqida"
-        className={cn("grid size-11 place-items-center rounded-md text-fg-muted hover:bg-black/15 hover:text-fg", className)}
+        className={cn("grid size-11 place-items-center rounded-md text-fg-muted hover:bg-hover hover:text-fg", className)}
       >
         <CircleHelp className="size-5" />
       </button>

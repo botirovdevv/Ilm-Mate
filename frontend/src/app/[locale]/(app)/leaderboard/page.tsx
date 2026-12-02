@@ -80,7 +80,7 @@ export default function LeaderboardPage() {
 
       {mine && (
         <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom))] z-20 lg:bottom-4">
-          <ul className="rounded-lg bg-[color-mix(in_oklab,var(--color-brand)_22%,var(--color-elev))] shadow-[0_8px_24px_rgba(0,0,0,.4)]">
+          <ul className="rounded-lg bg-[color-mix(in_oklab,var(--color-brand)_22%,var(--color-elev))] shadow-[0_8px_24px_rgba(0,0,0,.1)] dark:shadow-[0_8px_24px_rgba(0,0,0,.4)]">
             <LeaderRow r={mine} weekly={weekly} />
           </ul>
         </div>
@@ -92,7 +92,7 @@ export default function LeaderboardPage() {
 function LeaderRow({ r, weekly }: { r: Row; weekly: boolean }) {
   return (
     <li>
-      <Link href={`/profile/${r.user.username}`} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-black/15">
+      <Link href={`/profile/${r.user.username}`} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-hover">
         <span className={cn("tabular w-8 shrink-0 text-[15px] font-bold", r.rank <= 3 ? "text-opp" : "text-fg-muted")}>
           {r.rank === 1 ? <Crown className="size-5" /> : r.rank}
         </span>

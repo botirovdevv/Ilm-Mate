@@ -75,7 +75,7 @@ export default function NotificationsPage() {
                 <Link
                   href={n.href}
                   onClick={() => markNotificationRead(n.id)}
-                  className="flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-black/15"
+                  className="flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-hover"
                 >
                   <Icon className="size-6 shrink-0" style={{ color: k.color }} />
                   <span className={cn("min-w-0 flex-1 truncate text-[15px]", n.read ? "text-fg-muted" : "font-bold text-fg")}>{n.text}</span>

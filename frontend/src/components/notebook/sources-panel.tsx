@@ -104,7 +104,7 @@ function SourceRow({ nbId, s, index, active, onClear }: { nbId: string; s: Sourc
       ref={ref}
       className={cn(
         "group flex items-center gap-3 px-4 py-2.5 transition-colors",
-        active ? "bg-brand-tint ring-1 ring-inset ring-brand" : "hover:bg-black/15",
+        active ? "bg-brand-tint ring-1 ring-inset ring-brand" : "hover:bg-hover",
         !s.included && "opacity-60",
       )}
     >

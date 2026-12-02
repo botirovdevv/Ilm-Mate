@@ -147,7 +147,7 @@ function QuestionForm({ onDone, initial, aiAssisted = false, onCancel }: { onDon
         />
       </Field>
       {f.stem.includes("$") && (
-        <div className="rounded-md bg-black/20 px-3 py-2 text-[14px] text-fg"><MathText>{f.stem}</MathText></div>
+        <div className="rounded-md bg-sunk px-3 py-2 text-[14px] text-fg"><MathText>{f.stem}</MathText></div>
       )}
       <fieldset className="space-y-2">
         <legend className="mb-1 text-[12.5px] font-medium text-fg-muted">Variantlar (to‘g‘risini belgilang)</legend>
@@ -296,7 +296,7 @@ function AiDrafts({ onDone }: { onDone: () => void }) {
           <p className="text-[13px] text-fg-muted">AI xato qilishi mumkin: har bir savol va to‘g‘ri javobni tekshiring. Yuborilgan savollarni moderator ko‘rib chiqadi.</p>
           {drafts.map(({ d, key }) =>
             editing === key ? (
-              <div key={key} className="rounded-md bg-black/20">
+              <div key={key} className="rounded-md bg-sunk">
                 <QuestionForm
                   initial={draftForm(d, gen.subjectId, gen.difficulty)}
                   aiAssisted
@@ -308,7 +308,7 @@ function AiDrafts({ onDone }: { onDone: () => void }) {
                 />
               </div>
             ) : (
-              <article key={key} className="space-y-2 rounded-md bg-black/20 p-3">
+              <article key={key} className="space-y-2 rounded-md bg-sunk p-3">
                 <p className="text-[12.5px] font-semibold text-fg-muted">{d.topic}</p>
                 <MathText className="text-[15px] text-fg">{d.stem}</MathText>
                 <ul className="space-y-1">
@@ -342,7 +342,7 @@ function MineList() {
   if (loading) return <p className="px-4 py-10 text-center text-[14px] text-fg-muted">Yuklanmoqda…</p>;
   if (items.length === 0) return <p className="px-4 py-10 text-center text-[14px] text-fg-muted">Hali savol yubormagansiz.</p>;
   return (
-    <ul className="divide-y divide-black/20">
+    <ul className="divide-y divide-line">
       {items.map((q) => {
         const st = STATUS[q.status];
         return (
@@ -359,7 +359,7 @@ function MineList() {
               <button
                 aria-label="Qaytarib olish"
                 onClick={() => withdrawQuestion(q.id).then(() => toast("Savol qaytarib olindi"), (e) => toast.error(questionErrorText(e)))}
-                className="grid size-11 shrink-0 place-items-center rounded-md text-fg-faint hover:bg-black/20 hover:text-bad"
+                className="grid size-11 shrink-0 place-items-center rounded-md text-fg-faint hover:bg-hover hover:text-bad"
               >
                 <Trash2 className="size-4" />
               </button>

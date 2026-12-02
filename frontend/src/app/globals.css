@@ -46,6 +46,9 @@
   --color-brand-lip: var(--brand-lip);
   --color-key: var(--key);
   --color-key-lip: var(--key-lip);
+  --color-sunk: var(--sunk);
+  --color-sunk-strong: var(--sunk-strong);
+  --color-hover: var(--hover);
   --color-brand-tint: var(--brand-tint);
   --color-brand-text: var(--brand-text);
   --color-ok: var(--ok);
@@ -130,12 +133,15 @@
   --sidebar: #21201d;
   --key: #4a4743;
   --key-lip: #33312e;
+  --sunk: rgb(0 0 0 / 0.2);
+  --sunk-strong: rgb(0 0 0 / 0.3);
+  --hover: rgb(0 0 0 / 0.15);
 }
 
 /* ---------- Light ---------- */
 [data-theme="light"] {
   color-scheme: light;
-  --canvas: #ffffff;
+  --canvas: #f3f2f0;
   --elev: #ffffff;
   --subtle: #f4f4f5;
   --line: #e7e7ea;
@@ -157,10 +163,13 @@
   --draw: #64656d;
   --info: #2f6fe0;
   --info-tint: #e9f0fd;
-  --sidebar: #f7f6f5;
+  --sidebar: #ffffff;
   --brand-lip: #2f6a17;
-  --key: #f0efed;
-  --key-lip: #d3d1ce;
+  --key: #f3f2f0;
+  --key-lip: #cfccc8;
+  --sunk: #efeeec;
+  --sunk-strong: #e6e5e2;
+  --hover: rgb(0 0 0 / 0.045);
 }
 
 :root,

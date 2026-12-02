@@ -132,8 +132,8 @@ export function Dropdown({
             onKeyDown={onKey}
             style={{ left: rect.left, top: rect.top, minWidth: Math.max(rect.width, 160) }}
             className={cn(
-              "fixed z-[60] max-h-80 overflow-y-auto rounded-lg border border-black/40 p-1.5",
-              "bg-[color-mix(in_oklab,var(--elev)_92%,black)] shadow-[0_16px_40px_rgba(0,0,0,.45)]",
+              "fixed z-[60] max-h-80 overflow-y-auto rounded-lg border border-line p-1.5",
+              "bg-elev shadow-[0_16px_40px_rgba(0,0,0,.14)] dark:bg-[color-mix(in_oklab,var(--elev)_92%,black)] dark:shadow-[0_16px_40px_rgba(0,0,0,.45)]",
               "animate-in fade-in-0 zoom-in-95 duration-100",
               menuClassName,
             )}
@@ -149,7 +149,7 @@ export function Dropdown({
                   onClick={() => choose(o.value)}
                   className={cn(
                     "flex h-11 cursor-pointer items-center gap-2.5 rounded-md px-3 text-[15px] font-semibold",
-                    i === active ? "bg-white/10 text-fg" : "text-fg/90",
+                    i === active ? "bg-hover text-fg" : "text-fg/90",
                     isSel && "text-brand-text",
                   )}
                 >

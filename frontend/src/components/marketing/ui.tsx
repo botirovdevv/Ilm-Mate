@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
 import { Inter_Tight } from "next/font/google";
 import { Check, Moon, Sun } from "lucide-react";
-import { applyTheme } from "@/components/shell/theme-toggle";
+import { applyTheme, useTheme } from "@/components/shell/theme-toggle";
 import { cn } from "@/lib/utils";
 import "./marketing.css";
 
@@ -13,18 +12,8 @@ const display = Inter_Tight({
   weight: ["600", "700"],
 });
 
-/** Wrapper for landing/login/register: light-first tokens, display font, soft background fields. */
+/** Wrapper for landing/login/register: marketing tokens, display font, soft background fields. */
 export function MktShell({ children, className }: { children: React.ReactNode; className?: string }) {
-  // Without an explicit choice the app is dark, marketing is light: keep <html> in step while mounted
-  // (the init script already does this on first paint; this covers client-side navigation).
-  useEffect(() => {
-    const d = document.documentElement;
-    const explicit = () => ["light", "dark"].includes(d.getAttribute("data-theme-pref") ?? "");
-    if (!explicit()) d.setAttribute("data-theme", "light");
-    return () => {
-      if (!explicit()) d.setAttribute("data-theme", "dark");
-    };
-  }, []);
   return (
     <div className={cn("mkt relative overflow-x-clip", display.variable, className)}>
       <div className="m-blobs pointer-events-none absolute inset-x-0 top-0 h-[900px]" aria-hidden />
@@ -72,17 +61,9 @@ export function CheckList({ items }: { items: { strong?: string; text: string }[
   );
 }
 
-/** Theme switch for marketing pages: light unless the visitor explicitly picked dark. */
-const subscribePref = (cb: () => void) => {
-  const mo = new MutationObserver(cb);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme-pref"] });
-  return () => mo.disconnect();
-};
-const readPref = () => document.documentElement.getAttribute("data-theme-pref") === "dark";
-
-/** True when the visitor explicitly chose dark (marketing pages are light otherwise). */
+/** True when the site is dark. */
 export function useMktDark() {
-  return useSyncExternalStore(subscribePref, readPref, () => false);
+  return useTheme() === "dark";
 }
 
 export function MktThemeToggle({ className }: { className?: string }) {

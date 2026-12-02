@@ -334,11 +334,11 @@ export function QuizStage({ members, subjectId, isHost, hostName }: { members: M
               className="relative flex min-h-[76px] items-center gap-3 rounded-lg px-4 py-3 text-left text-white disabled:cursor-default sm:min-h-[96px]"
               style={{ background: TILES[i % 4].bg, boxShadow: `0 4px 0 ${TILES[i % 4].lip}` }}
             >
-              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-black/20 text-[15px] font-bold">{LETTERS[i]}</span>
+              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-sunk text-[15px] font-bold">{LETTERS[i]}</span>
               <MathText className="flex-1 text-[16px] font-semibold sm:text-[17px]">{o.text}</MathText>
               {revealing && isCorrect && <Check className="size-6 shrink-0" strokeWidth={3} />}
               {revealing && picked && !isCorrect && <X className="size-6 shrink-0" strokeWidth={3} />}
-              {!revealing && picked && <span className="shrink-0 rounded bg-black/25 px-1.5 py-0.5 text-[11.5px] font-semibold">Javobingiz</span>}
+              {!revealing && picked && <span className="shrink-0 rounded bg-sunk px-1.5 py-0.5 text-[11.5px] font-semibold">Javobingiz</span>}
             </motion.button>
           );
         })}

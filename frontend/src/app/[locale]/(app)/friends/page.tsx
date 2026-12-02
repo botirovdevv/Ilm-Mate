@@ -131,7 +131,7 @@ function FriendsList({ list, onFind }: { list: FriendRow[]; onFind: () => void }
         {rows.map((f) => {
           const u = f.user;
           return (
-            <li key={f.userId} className="flex items-center gap-3 py-2 pl-4 pr-2 hover:bg-black/15">
+            <li key={f.userId} className="flex items-center gap-3 py-2 pl-4 pr-2 hover:bg-hover">
               <Link href={`/profile/${u.username}`} className="flex min-w-0 flex-1 items-center gap-3">
                 <PresenceAvatar user={u} size={40} />
                 <Name username={u.username} rating={u.ratings.math.rating} />
@@ -160,14 +160,14 @@ function WeeklyChallenge() {
   const done = 13;
   const goal = 20;
   return (
-    <Link href="/play" className="flex items-center gap-3 rounded-lg bg-elev px-4 py-3 hover:bg-black/15">
+    <Link href="/play" className="flex items-center gap-3 rounded-lg bg-elev px-4 py-3 hover:bg-hover">
       <Trophy className="size-6 shrink-0 text-[#f2c14e]" />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate text-[15px] font-bold text-fg">Haftalik challenge</span>
           <span className="tabular text-[13px] font-semibold text-fg-muted">{done}/{goal}</span>
         </span>
-        <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-black/30" role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={goal}>
+        <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-sunk-strong" role="progressbar" aria-valuenow={done} aria-valuemin={0} aria-valuemax={goal}>
           <span className="block h-full rounded-full bg-brand" style={{ width: `${(done / goal) * 100}%` }} />
         </span>
       </span>
@@ -316,7 +316,7 @@ function Feed() {
               onClick={() => setLiked((s) => ({ ...s, [item.id]: !s[item.id] }))}
               aria-pressed={isLiked}
               aria-label="Yoqdi"
-              className={cn("flex h-11 shrink-0 items-center gap-1 rounded-md px-2 text-[13px] font-bold hover:bg-black/15", isLiked ? "text-bad" : "text-fg-muted")}
+              className={cn("flex h-11 shrink-0 items-center gap-1 rounded-md px-2 text-[13px] font-bold hover:bg-hover", isLiked ? "text-bad" : "text-fg-muted")}
             >
               <Heart className={cn("size-5", isLiked && "fill-current")} />
               <span className="tabular">{item.likes + (isLiked ? 1 : 0)}</span>
@@ -328,7 +328,7 @@ function Feed() {
                 setCheered((s) => ({ ...s, [item.id]: true }));
                 toast.success(`${u.username}ni tabrikladingiz`);
               }}
-              className="grid size-11 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-black/15 disabled:text-brand-text"
+              className="grid size-11 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-hover disabled:text-brand-text"
             >
               <PartyPopper className="size-5" />
             </button>

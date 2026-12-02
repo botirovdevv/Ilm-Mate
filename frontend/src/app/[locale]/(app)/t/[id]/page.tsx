@@ -138,7 +138,7 @@ export default function TournamentPage({ params }: { params: Promise<{ id: strin
         )}
         {t.status === "live" && (
           <>
-            <div className="flex items-center justify-center gap-3 rounded-md bg-black/20 py-3">
+            <div className="flex items-center justify-center gap-3 rounded-md bg-sunk py-3">
               <LivePulse />
               {t.format === "arena" ? (
                 <span className="tabular text-[20px] font-bold text-fg">{countdown(t.endsAt - now)}</span>
@@ -162,12 +162,12 @@ export default function TournamentPage({ params }: { params: Promise<{ id: strin
           </>
         )}
         {t.status === "finished" && (
-          <p className="rounded-md bg-black/20 py-3 text-center text-[15px] font-bold text-fg-muted">
+          <p className="rounded-md bg-sunk py-3 text-center text-[15px] font-bold text-fg-muted">
             Tugagan · {timeAgo(t.startsAt, now)}
             {myRow && ` · Siz ${myRow.rank}-o‘rin${myRow.prizeXp ? ` (+${myRow.prizeXp} XP)` : ""}`}
           </p>
         )}
-        {t.status === "cancelled" && <p className="rounded-md bg-black/20 py-3 text-center text-[15px] font-bold text-fg-muted">Bekor qilingan</p>}
+        {t.status === "cancelled" && <p className="rounded-md bg-sunk py-3 text-center text-[15px] font-bold text-fg-muted">Bekor qilingan</p>}
       </section>
 
       <section className="overflow-hidden rounded-lg bg-elev">
@@ -212,7 +212,7 @@ export default function TournamentPage({ params }: { params: Promise<{ id: strin
             {detail
               ? detail.standings.map((s) => (
                   <li key={s.user.id}>
-                    <Link href={`/profile/${s.user.username}`} className={cn("flex items-center gap-3 px-4 py-3 hover:bg-black/15", s.user.id === meId && "bg-brand-tint")}>
+                    <Link href={`/profile/${s.user.username}`} className={cn("flex items-center gap-3 px-4 py-3 hover:bg-hover", s.user.id === meId && "bg-brand-tint")}>
                       <PlayerAvatar name={s.user.name} color={s.user.avatarColor} size={32} className="rounded-md" />
                       <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{s.user.id === meId ? "Siz" : s.user.name}</span>
                       <span className="tabular text-[14px] text-fg-muted">{s.user.rating}</span>
@@ -224,7 +224,7 @@ export default function TournamentPage({ params }: { params: Promise<{ id: strin
                   if (!u) return null;
                   return (
                     <li key={pid}>
-                      <Link href={`/profile/${u.username}`} className={cn("flex items-center gap-3 px-4 py-3 hover:bg-black/15", u.isMe && "bg-brand-tint")}>
+                      <Link href={`/profile/${u.username}`} className={cn("flex items-center gap-3 px-4 py-3 hover:bg-hover", u.isMe && "bg-brand-tint")}>
                         <PlayerAvatar name={u.name} color={u.avatarColor} size={32} className="rounded-md" />
                         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{u.isMe ? "Siz" : u.name}</span>
                         <span className="tabular text-[14px] text-fg-muted">{u.ratings[t.subjectId].rating}</span>

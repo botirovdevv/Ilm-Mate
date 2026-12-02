@@ -68,7 +68,7 @@ export function DuelResultCard({
       className="mx-auto max-w-[420px] overflow-hidden rounded-lg bg-elev"
     >
       {/* Verdict */}
-      <div className={cn("px-5 pb-4 pt-6 text-center", outcome === "win" ? "bg-ok-tint" : outcome === "loss" ? "bg-bad-tint" : "bg-black/15")}>
+      <div className={cn("px-5 pb-4 pt-6 text-center", outcome === "win" ? "bg-ok-tint" : outcome === "loss" ? "bg-bad-tint" : "bg-sunk")}>
         <h1 className={cn("text-[30px] font-bold leading-tight", outcome === "win" ? "text-ok" : outcome === "loss" ? "text-bad" : "text-fg")}>
           {t(outcome)}
         </h1>
@@ -77,7 +77,7 @@ export function DuelResultCard({
           <p className="mt-1 text-[13px] font-semibold text-fg-muted">{outcome === "win" ? "Raqib vaqtida o‘ynamadi" : "Vaqtingiz tugadi"}</p>
         )}
         {(integrity?.me.suspicious || integrity?.opponent.suspicious) && (
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-black/20 px-2.5 py-1 text-[12px] font-semibold text-fg-muted">
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-sunk px-2.5 py-1 text-[12px] font-semibold text-fg-muted">
             <ShieldAlert className="size-3.5" /> {t(integrity?.me.suspicious ? "flaggedMe" : "flaggedOpponent")}
           </p>
         )}

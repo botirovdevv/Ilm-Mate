@@ -33,7 +33,7 @@ export function RowKey({
       <I className="!size-6" style={{ color }} />
       <span className="min-w-0 flex-1 truncate text-left">{label}</span>
       {count !== undefined && count !== null && count !== 0 && (
-        <span className="tabular rounded-md bg-black/25 px-2 py-0.5 text-[14px] font-bold text-fg">{count}</span>
+        <span className="tabular rounded-md bg-sunk px-2 py-0.5 text-[14px] font-bold text-fg">{count}</span>
       )}
     </>
   );

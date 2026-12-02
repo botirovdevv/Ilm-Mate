@@ -105,7 +105,7 @@ function MessagesView({ initialUser }: { initialUser: string | null }) {
 
       <div className={cn("grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-lg bg-elev md:h-[calc(100dvh-170px)] md:min-h-[440px] md:grid-cols-[320px_minmax(0,1fr)]", selected ? "h-[calc(100dvh-140px)] min-h-[420px]" : "min-h-[200px]")}>
         {/* Thread list */}
-        <aside className={cn("flex min-h-0 flex-col md:border-r md:border-black/25", selected && "hidden md:flex")}>
+        <aside className={cn("flex min-h-0 flex-col md:border-r md:border-line", selected && "hidden md:flex")}>
           {(threads.length > 6 || q) && (
             <div className="p-2">
               <input
@@ -113,7 +113,7 @@ function MessagesView({ initialUser }: { initialUser: string | null }) {
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Qidirish"
                 aria-label="Suhbatni qidirish"
-                className="h-11 w-full rounded-md bg-black/20 px-3.5 text-[15px] text-fg outline-none placeholder:text-fg-faint focus:ring-2 focus:ring-brand"
+                className="h-11 w-full rounded-md bg-sunk px-3.5 text-[15px] text-fg outline-none placeholder:text-fg-faint focus:ring-2 focus:ring-brand"
               />
             </div>
           )}
@@ -131,7 +131,7 @@ function MessagesView({ initialUser }: { initialUser: string | null }) {
                 <li key={r.userId}>
                   <button
                     onClick={() => open(r.userId)}
-                    className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-black/15", active && "bg-black/20")}
+                    className={cn("flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-hover", active && "bg-sunk")}
                   >
                     <PresenceAvatar user={u} size={44} />
                     <span className="min-w-0 flex-1">
@@ -170,7 +170,7 @@ function MessagesView({ initialUser }: { initialUser: string | null }) {
           <ul className="-mx-4 -my-4 max-h-[60vh] overflow-y-auto py-1">
             {acceptedFriends.map((f) => (
               <li key={f.userId}>
-                <button onClick={() => startNew(f.userId)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-black/15">
+                <button onClick={() => startNew(f.userId)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-hover">
                   <PresenceAvatar user={f.user} size={36} />
                   <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-fg">{f.user.username}</span>
                 </button>
@@ -255,8 +255,8 @@ function ChatView({
   return (
     <>
       {/* Header */}
-      <header className="flex items-center gap-2 border-b border-black/25 px-2 py-2">
-        <button onClick={onBack} aria-label="Orqaga" className="grid size-11 place-items-center rounded-md text-fg-muted hover:bg-black/15 md:hidden">
+      <header className="flex items-center gap-2 border-b border-line px-2 py-2">
+        <button onClick={onBack} aria-label="Orqaga" className="grid size-11 place-items-center rounded-md text-fg-muted hover:bg-hover md:hidden">
           <ArrowLeft className="size-5" />
         </button>
         <Link href={`/profile/${user.username}`} className="flex min-w-0 flex-1 items-center gap-2.5 md:pl-2">
@@ -301,7 +301,7 @@ function ChatView({
         )}
         {hasMore && (
           <div className="flex justify-center pb-2">
-            <button onClick={loadOlder} disabled={loadingOlder} className="h-9 rounded-md px-3 text-[13px] font-bold text-brand-text hover:bg-black/15 disabled:text-fg-faint">
+            <button onClick={loadOlder} disabled={loadingOlder} className="h-9 rounded-md px-3 text-[13px] font-bold text-brand-text hover:bg-hover disabled:text-fg-faint">
               {loadingOlder ? "Yuklanmoqda…" : "Oldingi xabarlar"}
             </button>
           </div>
@@ -315,7 +315,7 @@ function ChatView({
           if (m.kind === "duel_invite") {
             return (
               <div key={m.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
-                <div className="w-full max-w-[280px] rounded-lg bg-black/25 p-3">
+                <div className="w-full max-w-[280px] rounded-lg bg-sunk p-3">
                   <div className="flex items-center gap-2.5">
                     <span className="grid size-9 shrink-0 place-items-center rounded-md bg-brand-tint text-brand-text">
                       <Swords className="size-4" />
@@ -343,7 +343,7 @@ function ChatView({
               <div
                 className={cn(
                   "max-w-[80%] rounded-lg px-3 py-2 text-[15px] leading-snug sm:max-w-[70%]",
-                  mine ? "rounded-br-sm bg-brand-tint text-fg" : "rounded-bl-sm bg-black/25 text-fg",
+                  mine ? "rounded-br-sm bg-brand-tint text-fg" : "rounded-bl-sm bg-sunk text-fg",
                 )}
               >
                 {isQuestion ? (
@@ -365,7 +365,7 @@ function ChatView({
 
       {/* Composer */}
       {isFriend ? (
-        <div className="border-t border-black/25 p-2">
+        <div className="border-t border-line p-2">
           {warn && (
             <p role="alert" className="mb-2 flex items-center gap-2 rounded-md bg-opp-tint px-3 py-2 text-[13px] font-semibold text-opp">
               <AlertTriangle className="size-4 shrink-0" /> Shaxsiy ma’lumot ulashmang
@@ -394,7 +394,7 @@ function ChatView({
               placeholder="Xabar…"
               aria-label="Xabar"
               maxLength={1000}
-              className="h-11 min-w-0 flex-1 rounded-md bg-black/20 px-3.5 text-[16px] text-fg outline-none placeholder:text-fg-faint focus:ring-2 focus:ring-brand"
+              className="h-11 min-w-0 flex-1 rounded-md bg-sunk px-3.5 text-[16px] text-fg outline-none placeholder:text-fg-faint focus:ring-2 focus:ring-brand"
             />
             <PressKey type="submit" tone="primary" className="h-11 w-12 px-0" disabled={!text.trim()} aria-label="Yuborish">
               <SendHorizontal className="!size-5" />
@@ -402,7 +402,7 @@ function ChatView({
           </form>
         </div>
       ) : (
-        <div className="flex items-center gap-3 border-t border-black/25 p-3">
+        <div className="flex items-center gap-3 border-t border-line p-3">
           <Lock className="size-5 shrink-0 text-fg-muted" />
           <p className="min-w-0 flex-1 text-[14px] font-semibold text-fg-muted">
             {status === "blocked" ? "Bloklangan" : "Faqat do‘stlar yozadi"}
@@ -429,7 +429,7 @@ function ChatView({
         <ul className="-mx-4 -my-4 max-h-[60vh] overflow-y-auto py-1">
           {ALL_QUESTIONS.slice(0, 5).map((qn) => (
             <li key={qn.id}>
-              <button onClick={() => shareQuestion(qn.stem, qn.topic)} className="block w-full px-4 py-3 text-left hover:bg-black/15">
+              <button onClick={() => shareQuestion(qn.stem, qn.topic)} className="block w-full px-4 py-3 text-left hover:bg-hover">
                 <span className="mb-1 block text-[12px] font-semibold text-fg-muted">{qn.topic}</span>
                 <MathText className="line-clamp-2 text-[13.5px] text-fg">{qn.stem}</MathText>
               </button>
@@ -457,7 +457,7 @@ function InviteCard({ challenge: c, mine, stamp, now }: { challenge: ChatChallen
   const expired = c.expiresAt < now;
   return (
     <div className={cn("flex", mine ? "justify-end" : "justify-start")}>
-      <div className="w-full max-w-[280px] rounded-lg bg-black/25 p-3">
+      <div className="w-full max-w-[280px] rounded-lg bg-sunk p-3">
         <div className="flex items-center gap-2.5">
           <span className="grid size-9 shrink-0 place-items-center rounded-md bg-brand-tint text-brand-text">
             <Swords className="size-4" />

@@ -10,6 +10,7 @@ import { getQueryClient } from "@/lib/query-client";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { SocialLive } from "@/components/shell/social-live";
+import { ThemeSync } from "@/components/shell/theme-toggle";
 
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(getQueryClient);
@@ -29,6 +30,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         {children}
         <Toaster position="top-right" closeButton />
         <SocialLive />
+        <ThemeSync />
       </TooltipProvider>
     </QueryClientProvider>
   );

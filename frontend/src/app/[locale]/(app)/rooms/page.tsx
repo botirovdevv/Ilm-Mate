@@ -76,8 +76,8 @@ export default function RoomsPage() {
               const full = count >= r.capacity;
               const locked = r.visibility === "closed" && r.hostId !== ME_ID;
               return (
-                <li key={r.code} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-md bg-black/20 text-fg-muted">
+                <li key={r.code} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-md bg-sunk text-fg-muted">
                     <Icon className="size-5" />
                   </span>
                   <Link href={`/rooms/${r.code}`} className="min-w-0 flex-1">

@@ -90,7 +90,7 @@ export default function PlayPage() {
 
       {/* Control column */}
       <section className="flex flex-col overflow-hidden rounded-lg bg-elev">
-        <div className="grid grid-cols-3 bg-black/20">
+        <div className="grid grid-cols-3 bg-sunk">
           {([
             ["new", Plus, "Yangi duel"],
             ["games", Grid2x2, "Duellar"],
@@ -114,7 +114,7 @@ export default function PlayPage() {
               Boshlash
             </PressKey>
             <div className="space-y-2 pt-3">
-              <RowKey icon={Settings2} color="#bab9b7" label="Maxsus duel" onClick={() => setCustom(true)} />
+              <RowKey icon={Settings2} color="var(--fg-muted)" label="Maxsus duel" onClick={() => setCustom(true)} />
               <RowKey icon={Users} color="#c58af9" label="Do‘st bilan" onClick={() => setInvite(true)} />
               <RowKey icon={Trophy} color="#f2c14e" label="Turnirlar" href="/tournaments" />
             </div>
@@ -125,7 +125,7 @@ export default function PlayPage() {
           <ul className="flex-1">
             {history.map((d) => (
               <li key={d.duelId}>
-                <Link href={`/duel/${d.duelId}/review`} className="flex items-center gap-3 px-4 py-3 hover:bg-black/15">
+                <Link href={`/duel/${d.duelId}/review`} className="flex items-center gap-3 px-4 py-3 hover:bg-hover">
                   <ResultChip outcome={d.end.outcome} label={d.end.outcome === "win" ? "G" : d.end.outcome === "loss" ? "M" : "D"} />
                   <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-fg">{d.opponent.name}</span>
                   <span className="text-[12.5px] text-fg-muted">{subjectName(d.subjectId)}</span>

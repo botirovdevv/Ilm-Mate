@@ -34,7 +34,7 @@ export function PracticeMock() {
       <Card>
         <div className="mb-4 flex items-center justify-between">
           <p className="inline-flex items-center gap-1.5 text-[14px] font-bold text-fg"><Clock className="size-4" /> 20:00</p>
-          <button onClick={() => setQuit(true)} className="grid size-11 place-items-center rounded-md text-fg-muted hover:bg-black/15" aria-label="Imtihonni to‘xtatish">
+          <button onClick={() => setQuit(true)} className="grid size-11 place-items-center rounded-md text-fg-muted hover:bg-hover" aria-label="Imtihonni to‘xtatish">
             <X className="size-5" />
           </button>
         </div>
@@ -103,7 +103,7 @@ export function PracticeMock() {
             })}
           </ul>
           {weak.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 border-t border-black/20 p-4">
+            <div className="flex flex-wrap gap-1.5 border-t border-line p-4">
               {weak.map((t) => (
                 <span key={t} className="inline-flex h-8 items-center rounded-md bg-bad-tint px-2.5 text-[13px] font-semibold text-bad">{t}</span>
               ))}

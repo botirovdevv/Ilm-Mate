@@ -104,7 +104,7 @@ export function TeacherDuels({ cls }: { cls: ClassInfo }) {
         {!matches ? (
           <p className="py-6 text-center text-[14px] text-fg-muted">Yuklanmoqda…</p>
         ) : active.length === 0 ? (
-          <p className="rounded-md bg-black/15 py-6 text-center text-[14px] text-fg-muted">Hozir duel yo‘q. Yuqorida juftlik tuzing.</p>
+          <p className="rounded-md bg-sunk py-6 text-center text-[14px] text-fg-muted">Hozir duel yo‘q. Yuqorida juftlik tuzing.</p>
         ) : (
           <ul className="space-y-2">{active.map((m) => <MatchRow key={m.id} m={m} classId={cls.id} />)}</ul>
         )}
@@ -124,7 +124,7 @@ function MatchRow({ m, classId }: { m: ClassMatchInfo; classId: string }) {
   const st = STATUS[m.status];
   const progress = m.status === "live" ? Math.max(m.a.index ?? 0, m.b.index ?? 0) + 1 : null;
   return (
-    <li className="rounded-md bg-black/15 px-3 py-2.5">
+    <li className="rounded-md bg-sunk px-3 py-2.5">
       <div className="mb-1.5 flex items-center gap-2 text-[12px] font-semibold text-fg-muted">
         <span className={cn("inline-flex items-center gap-1 font-bold", st.cls)}>
           {m.status === "live" && <span className="size-2 animate-pulse rounded-full bg-bad" />}
@@ -138,7 +138,7 @@ function MatchRow({ m, classId }: { m: ClassMatchInfo; classId: string }) {
               type="button"
               aria-label="Bekor qilish"
               onClick={() => void cancelClassMatch(classId, m.id).catch(() => toast.error("Bekor qilib bo‘lmadi"))}
-              className="grid size-8 place-items-center rounded-md text-fg-faint hover:bg-black/20 hover:text-bad"
+              className="grid size-8 place-items-center rounded-md text-fg-faint hover:bg-hover hover:text-bad"
             >
               <X className="size-4" />
             </button>

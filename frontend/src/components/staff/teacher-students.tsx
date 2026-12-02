@@ -77,7 +77,7 @@ export function TeacherStudents({ cls }: { cls: ClassInfo }) {
             <button
               key={k}
               onClick={() => setSortKey(k)}
-              className={cn("flex h-9 items-center gap-1 rounded-md px-2.5 text-[13px] font-bold", sort === k ? "bg-black/25 text-fg" : "text-fg-muted hover:text-fg")}
+              className={cn("flex h-9 items-center gap-1 rounded-md px-2.5 text-[13px] font-bold", sort === k ? "bg-sunk text-fg" : "text-fg-muted hover:text-fg")}
             >
               {k === "name" ? "Ism" : k === "score" ? "Ball" : "Reyting"} {sort === k && <SortIcon className="size-3.5" />}
             </button>
@@ -97,7 +97,7 @@ export function TeacherStudents({ cls }: { cls: ClassInfo }) {
       ) : (
         <ul>
           {sorted.map((r, i) => (
-            <li key={r.user.id} className="group flex items-center hover:bg-black/15">
+            <li key={r.user.id} className="group flex items-center hover:bg-hover">
               <Link href={`/profile/${r.user.username}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4">
                 <span className="tabular w-5 text-[13px] font-bold text-fg-faint">{i + 1}</span>
                 <PlayerAvatar name={r.user.name} color={r.user.avatarColor} size={32} className="rounded-md" />

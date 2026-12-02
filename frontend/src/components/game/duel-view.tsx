@@ -284,7 +284,7 @@ export function DuelView({
           </div>
           <ol className="max-h-[300px] overflow-y-auto">
             {Array.from({ length: total }, (_, i) => (
-              <li key={i} className={cn("grid grid-cols-[32px_1fr_1fr] items-center px-3 py-1.5 text-[13px]", i === d.index && "bg-black/20", i % 2 === 1 && i !== d.index && "bg-black/10")}>
+              <li key={i} className={cn("grid grid-cols-[32px_1fr_1fr] items-center px-3 py-1.5 text-[13px]", i === d.index && "bg-sunk", i % 2 === 1 && i !== d.index && "bg-sunk")}>
                 <span className="tabular text-fg-faint">{i + 1}.</span>
                 <PipCell pip={d.pips.me[i]} />
                 <PipCell pip={d.pips.opponent[i]} />
@@ -300,7 +300,7 @@ export function DuelView({
                 onClick={() => react(r.code)}
                 aria-label={t(`reactions.${r.code}`)}
                 title={t(`reactions.${r.code}`)}
-                className="grid size-9 place-items-center rounded-md text-lg hover:bg-black/20 active:scale-90"
+                className="grid size-9 place-items-center rounded-md text-lg hover:bg-hover active:scale-90"
               >
                 {r.emoji}
               </button>
@@ -398,7 +398,7 @@ function ScoreSide({
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}
               exit={{ scale: 0 }}
-              className="absolute -bottom-1 -left-1 grid size-[18px] place-items-center rounded-full bg-fg text-white ring-2 ring-white"
+              className="absolute -bottom-1 -left-1 grid size-[18px] place-items-center rounded-full bg-fg text-canvas ring-2 ring-canvas"
               title={t("opponentAnswered")}
             >
               <Check className="size-2.5" strokeWidth={4} />
@@ -480,7 +480,7 @@ function PlayerBar({
         </p>
         <div className="mt-1 flex gap-1">
           {pips.map((p, i) => (
-            <span key={i} className={cn("h-1.5 w-5 rounded-full", p === "correct" ? "bg-ok" : p === "wrong" ? "bg-bad" : "bg-black/30")} />
+            <span key={i} className={cn("h-1.5 w-5 rounded-full", p === "correct" ? "bg-ok" : p === "wrong" ? "bg-bad" : "bg-sunk-strong")} />
           ))}
         </div>
       </div>

@@ -71,7 +71,7 @@ export default function LeaguePage() {
         <button
           onClick={() => setHelp(true)}
           aria-label="Qoidalar"
-          className="grid size-11 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-black/15 hover:text-fg"
+          className="grid size-11 shrink-0 place-items-center rounded-md text-fg-muted hover:bg-hover hover:text-fg"
         >
           <HelpCircle className="size-6" />
         </button>
@@ -102,7 +102,7 @@ export default function LeaguePage() {
                 {rank === demoteFrom && demoteCount > 0 && <ZoneLabel tone="bad" text="Tushish" />}
                 <Link
                   href={`/profile/${u.username}`}
-                  className={cn("flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-black/15", isMe && "bg-brand-tint")}
+                  className={cn("flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-hover", isMe && "bg-brand-tint")}
                 >
                   <span className={cn("tabular w-7 shrink-0 text-[15px] font-bold", promo ? "text-ok" : demo ? "text-bad" : "text-fg-muted")}>{rank}</span>
                   <PlayerAvatar name={u.name} color={u.avatarColor} size={36} className="rounded-md" />
@@ -142,7 +142,7 @@ export default function LeaguePage() {
                 key={t}
                 className={cn(
                   "rounded-md px-2.5 py-1 text-[12.5px] font-bold",
-                  i === tier ? "bg-brand text-brand-fg" : i < tier ? "bg-subtle text-fg-muted" : "bg-black/20 text-fg-faint",
+                  i === tier ? "bg-brand text-brand-fg" : i < tier ? "bg-subtle text-fg-muted" : "bg-sunk text-fg-faint",
                 )}
               >
                 {t}

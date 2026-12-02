@@ -75,14 +75,14 @@ function QuestionForm() {
       {stem.trim() ? <MathText className="text-[16px] text-fg">{stem}</MathText> : <p className="text-[14px] text-fg-faint">Savol matni</p>}
       <div className="grid gap-2">
         {options.map((o, i) => (
-          <div key={i} className={cn("flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2 text-[15px]", correct === i ? "bg-ok-tint ring-2 ring-ok" : "bg-black/20")}>
+          <div key={i} className={cn("flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2 text-[15px]", correct === i ? "bg-ok-tint ring-2 ring-ok" : "bg-sunk")}>
             <span className={cn("text-[13px] font-bold", correct === i ? "text-ok" : "text-fg-muted")}>{LETTERS[i]}</span>
             {o.trim() ? <MathText className="text-fg">{o}</MathText> : <span className="text-fg-faint">—</span>}
           </div>
         ))}
       </div>
       {explanation.trim() && (
-        <div className="rounded-md bg-black/20 px-3 py-2 text-[14px] text-fg-muted">
+        <div className="rounded-md bg-sunk px-3 py-2 text-[14px] text-fg-muted">
           <MathText>{explanation}</MathText>
         </div>
       )}
@@ -202,7 +202,7 @@ function CsvImport() {
           <Upload className="!size-5" /> CSV tanlash
         </label>
         <div className="flex items-center justify-between gap-2">
-          <code className="truncate rounded bg-black/25 px-1.5 py-1 font-mono text-[12px] text-fg-muted">stem;a;b;c;d;A–D;topic</code>
+          <code className="truncate rounded bg-sunk px-1.5 py-1 font-mono text-[12px] text-fg-muted">stem;a;b;c;d;A–D;topic</code>
           <PressKey type="button" tone="ghost" size="sm" onClick={() => { setRows(parseCsv(SAMPLE)); setFileName("namuna.csv"); }}>
             <FileSpreadsheet /> Namuna
           </PressKey>

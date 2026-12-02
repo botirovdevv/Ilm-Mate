@@ -59,7 +59,7 @@ function AssignmentRow({ a }: { a: AssignmentInfo }) {
 
   return (
     <li>
-      <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} className="block w-full px-4 py-3 text-left hover:bg-black/15">
+      <button type="button" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded} className="block w-full px-4 py-3 text-left hover:bg-hover">
         <span className="flex items-center gap-3">
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] font-semibold text-fg">{a.title}</span>
@@ -72,7 +72,7 @@ function AssignmentRow({ a }: { a: AssignmentInfo }) {
           </span>
           <ChevronDown className={cn("size-4 shrink-0 text-fg-muted transition-transform", expanded && "rotate-180")} />
         </span>
-        <Bar value={pct} tone={pct >= 80 ? "ok" : a.closed ? "bad" : "brand"} className="mt-2 bg-black/30" />
+        <Bar value={pct} tone={pct >= 80 ? "ok" : a.closed ? "bad" : "brand"} className="mt-2 bg-sunk-strong" />
       </button>
       {expanded && (
         <div className="space-y-3 px-4 pb-3">
@@ -85,7 +85,7 @@ function AssignmentRow({ a }: { a: AssignmentInfo }) {
                   <Link
                     key={u.id}
                     href={`/profile/${u.username}`}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-full bg-black/20 pl-1 pr-3 text-[13px] font-semibold text-fg hover:bg-black/30"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-full bg-sunk pl-1 pr-3 text-[13px] font-semibold text-fg hover:bg-hover"
                   >
                     <PlayerAvatar name={u.name} color={u.avatarColor} size={24} />
                     {u.name.split(" ")[0]}
@@ -122,7 +122,7 @@ function Results({ id }: { id: string }) {
   if (!rows) return <p className="text-[13px] text-fg-muted">Yuklanmoqda…</p>;
   if (!done.length) return null;
   return (
-    <ul className="divide-y divide-line rounded-md bg-black/15">
+    <ul className="divide-y divide-line rounded-md bg-sunk">
       {done.map((r) => (
         <li key={r.user.id} className="flex items-center gap-2.5 px-3 py-2">
           <PlayerAvatar name={r.user.name} color={r.user.avatarColor} size={24} />

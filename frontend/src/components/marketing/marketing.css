@@ -1,6 +1,6 @@
 /*
  * Marketing + auth surfaces (landing, login, register).
- * Light by default; dark only when the visitor explicitly chose dark (data-theme-pref on <html>).
+ * Follows the site theme (data-theme on <html>: the OS setting unless the visitor picked one).
  * Tokens are exposed to Tailwind as m-* colors in globals.css.
  */
 .mkt {
@@ -32,7 +32,7 @@
   font-family: var(--font-sans);
   font-size: 16px;
 }
-[data-theme-pref="dark"] .mkt {
+[data-theme="dark"] .mkt {
   --m-bg: #0f1011;
   --m-card: #1a1b1d;
   --m-sunk: #141516;
@@ -79,7 +79,7 @@
 body:has(.mkt) {
   background: #f5f5f7;
 }
-[data-theme-pref="dark"] body:has(.mkt) {
+[data-theme="dark"] body:has(.mkt) {
   background: #0f1011;
 }
 .mkt ::selection {

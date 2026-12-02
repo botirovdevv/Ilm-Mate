@@ -23,14 +23,14 @@ export function MobileTopBar() {
       <Link href="/home" aria-label="Ilm-Mate">
         <LogoMark />
       </Link>
-      <Link href={`/profile/${user.username}`} className="tabular ml-1 rounded-md bg-black/25 px-2 py-0.5 text-[13px] font-bold text-fg">
+      <Link href={`/profile/${user.username}`} className="tabular ml-1 rounded-md bg-sunk px-2 py-0.5 text-[13px] font-bold text-fg">
         {user.rating}
       </Link>
       <div className="ml-auto flex items-center">
-        <button onClick={() => openCommand(true)} aria-label="Qidirish" className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-black/20">
+        <button onClick={() => openCommand(true)} aria-label="Qidirish" className="grid size-9 place-items-center rounded-md text-fg-muted hover:bg-hover">
           <Search className="size-[18px]" />
         </button>
-        <Link href="/notifications" aria-label="Bildirishnomalar" className="relative grid size-9 place-items-center rounded-md text-fg-muted hover:bg-black/20">
+        <Link href="/notifications" aria-label="Bildirishnomalar" className="relative grid size-9 place-items-center rounded-md text-fg-muted hover:bg-hover">
           <Bell className="size-[18px]" />
           {unread.notifications > 0 && <span className="absolute right-2 top-2 size-1.5 rounded-full bg-brand" />}
         </Link>
@@ -47,7 +47,7 @@ export function MobileTabBar() {
   const allowed = useNavAllowed();
   return (
     <>
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-black/30 bg-sidebar pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-sidebar pb-[env(safe-area-inset-bottom)] lg:hidden">
         {MOBILE_TABS.map((tab) => {
           const Icon = tab.icon;
           const section = NAV_SECTIONS.find((s) => s.key === tab.key);
@@ -81,7 +81,7 @@ export function MobileTabBar() {
             {NAV_SECTIONS.map((s) => {
               const Icon = s.icon;
               return (
-                <div key={s.key} className="border-t border-white/5 py-2">
+                <div key={s.key} className="border-t border-line py-2">
                   <p className="flex items-center gap-2 px-2 pb-1 text-[13px] font-bold text-fg-muted">
                     <Icon className="size-4" style={{ color: s.color }} /> {s.label}
                   </p>
@@ -89,7 +89,7 @@ export function MobileTabBar() {
                     {s.groups.flat().filter((leaf) => allowed(leaf.key)).map((leaf) => {
                       const L = leaf.icon;
                       return (
-                        <Link key={leaf.key} href={leaf.href} onClick={() => setMenu(false)} className="flex h-11 items-center gap-2.5 rounded-md px-2.5 text-[14px] font-semibold text-fg hover:bg-white/10">
+                        <Link key={leaf.key} href={leaf.href} onClick={() => setMenu(false)} className="flex h-11 items-center gap-2.5 rounded-md px-2.5 text-[14px] font-semibold text-fg hover:bg-hover">
                           <L className="size-[18px]" style={{ color: leaf.color }} /> {leaf.label}
                         </Link>
                       );

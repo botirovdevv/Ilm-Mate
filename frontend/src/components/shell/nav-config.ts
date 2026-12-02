@@ -131,7 +131,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Boshqa",
     href: "/settings",
     icon: MoreHorizontal,
-    color: "#bab9b7",
+    color: "var(--fg-muted)",
     match: ["/teacher", "/classes", "/assignments", "/admin", "/mod", "/settings", "/notifications", "/rooms", "/communities", "/c/"],
     groups: [
       [
@@ -146,7 +146,7 @@ export const NAV_SECTIONS: NavSection[] = [
       ],
       [
         { key: "notifications", label: "Bildirishnomalar", href: "/notifications", icon: Bell, color: "#f2c14e" },
-        { key: "settings", label: "Sozlamalar", href: "/settings", icon: Settings, color: "#bab9b7" },
+        { key: "settings", label: "Sozlamalar", href: "/settings", icon: Settings, color: "var(--fg-muted)" },
       ],
     ],
   },

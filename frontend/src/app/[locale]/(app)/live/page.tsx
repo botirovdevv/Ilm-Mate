@@ -14,7 +14,7 @@ const card = "rounded-lg bg-elev p-4 sm:p-5";
 
 function Choice<T extends number>({ value, onChange, options, suffix }: { value: T; onChange: (v: T) => void; options: T[]; suffix: string }) {
   return (
-    <div role="radiogroup" className="flex gap-1 rounded-md bg-black/20 p-1">
+    <div role="radiogroup" className="flex gap-1 rounded-md bg-sunk p-1">
       {options.map((o) => (
         <button
           key={o}
@@ -24,7 +24,7 @@ function Choice<T extends number>({ value, onChange, options, suffix }: { value:
           onClick={() => onChange(o)}
           className={cn(
             "h-10 flex-1 rounded-[5px] text-[14px] font-bold tabular transition-colors",
-            value === o ? "bg-key text-fg shadow-[0_2px_0_var(--key-lip)]" : "text-fg-muted hover:text-fg",
+            value === o ? "bg-elev text-fg shadow-[0_2px_0_var(--key-lip)] dark:bg-key" : "text-fg-muted hover:text-fg",
           )}
         >
           {o}
