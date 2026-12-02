@@ -554,3 +554,20 @@ export * from "./schema-moderation.js";
 
 // Email + password login: verified credentials + emailed verify/reset tokens (src/db/schema-email.ts)
 export * from "./schema-email.js";
+
+/** Finished Live Quiz sessions (src/livequiz/): who played, final scores. Live state itself is in memory. */
+export const liveQuizzes = pgTable(
+  "live_quizzes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pin: text("pin").notNull(),
+    hostId: uuid("host_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    subjectId: text("subject_id").notNull(),
+    questionIds: jsonb("question_ids").$type<string[]>().notNull(),
+    players: jsonb("players").$type<{ userId: string; nickname: string; score: number; rank: number; correct: number }[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("live_quizzes_host_idx").on(t.hostId, t.endedAt)],
+);

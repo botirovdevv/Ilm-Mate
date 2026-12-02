@@ -20,7 +20,6 @@ export interface PublicQuestion {
   difficultyLabel: DifficultyLabel;
 }
 
-/** Full question, revealed after it closes (review). */
 /**
  * Content strategy (PRD §5.5): where a question comes from.
  * verified = written or checked by teachers / moderators; ai = generated from a user's own source (never in rated
@@ -37,6 +36,7 @@ export interface QuestionSource {
   sourceUrl?: string;
 }
 
+/** Full question, revealed after it closes (review). */
 export interface Question extends PublicQuestion {
   correctAnswer: string[]; // option ids, or the numeric/text value
   tolerance?: number;

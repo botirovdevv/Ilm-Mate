@@ -26,7 +26,8 @@
     "smoke:moderation": "tsx scripts/smoke-moderation.ts",
     "make-admin": "tsx scripts/make-admin.ts",
     "check:questions": "tsx scripts/check-questions.ts",
-    "smoke:safety": "tsx scripts/smoke-safety.ts"
+    "smoke:safety": "tsx scripts/smoke-safety.ts",
+    "smoke:livequiz": "tsx scripts/smoke-livequiz.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

@@ -1376,3 +1376,100 @@ export interface TournamentCreatePayload {
   /** The teacher of this class creates a class tournament (its students get a `tournament` notification). */
   classId?: string;
 }
+
+// ---------- Live Quiz (Kahoot-style, host-led) — REST /api/live + Socket.IO `lq.*` ----------
+// A logged-in host (usually a teacher) opens a session from the question bank and shows the 6-digit PIN on a big
+// screen. Players (logged in) join with the PIN and a nickname. The host starts and advances; the server owns the
+// question timer and scoring: correct = round(1000 · (1 − t / 2T)) + streak bonus (100 per correct in a row after
+// the first, max 500). Flow: lobby → question → reveal (answer counts) → leaderboard → … → ended (podium).
+// Every change pushes `lq.state` to each participant from their own perspective.
+
+export type LiveQuizPhase = "lobby" | "question" | "reveal" | "leaderboard" | "ended";
+
+export interface LiveQuizPlayer {
+  id: string;
+  nickname: string;
+  avatarColor: string;
+  score: number;
+  /** 1-based, ties share a rank. */
+  rank: number;
+  /** Correct answers in a row. */
+  streak: number;
+  correct: number;
+  /** Answered the current question (question phase). */
+  answered: boolean;
+}
+
+export interface LiveQuizMe {
+  id: string;
+  nickname: string;
+  score: number;
+  rank: number;
+  streak: number;
+  correct: number;
+  /** My answer to the current question (option id) or null. */
+  answer: string | null;
+  /** After the reveal: was it correct, points earned for it. */
+  lastCorrect: boolean | null;
+  lastPoints: number;
+}
+
+export interface LiveQuizState {
+  pin: string;
+  title: string;
+  subjectId: string;
+  phase: LiveQuizPhase;
+  host: { id: string; username: string; name: string; avatarColor: string };
+  isHost: boolean;
+  playerCount: number;
+  /** lobby: everyone (join order); leaderboard: top 5; ended: everyone for the host, top 5 for players. */
+  players: LiveQuizPlayer[];
+  /** 0-based index of the current question; -1 in the lobby. */
+  index: number;
+  total: number;
+  timeSec: number;
+  /** question / reveal: the current question (never with the answer during `question`). */
+  question: PublicQuestion | null;
+  /** question phase: server deadline (epoch ms). */
+  endsAt: number | null;
+  answeredCount: number;
+  /** null for the host. */
+  me: LiveQuizMe | null;
+  /** reveal and later: correct option ids, how many picked each option, the explanation. */
+  reveal: { correct: string[]; counts: Record<string, number>; explanation: string } | null;
+  /** ended: top 3. */
+  podium: LiveQuizPlayer[];
+  /** Server clock, to correct the client's timer. */
+  serverNow: number;
+}
+
+/** POST /api/live */
+export interface LiveQuizCreatePayload {
+  subjectId: string;
+  /** 5–20 questions. */
+  count: number;
+  /** Seconds per question: 10, 20 or 30. */
+  timeSec: number;
+  topic?: string;
+  title?: string;
+}
+
+/** POST /api/live/:pin/join */
+export interface LiveQuizJoinPayload {
+  nickname: string;
+}
+
+export type LiveQuizHostAction = "start" | "next" | "end" | "kick";
+
+export interface ServerToClientEvents {
+  "lq.state": (p: LiveQuizState) => void;
+  /** The host removed me (or ended the session before I joined). */
+  "lq.kicked": (p: { pin: string }) => void;
+}
+
+export interface ClientToServerEvents {
+  /** Open the session screen: re-sends `lq.state` (refresh-safe). */
+  "lq.watch": (p: { pin: string }) => void;
+  "lq.answer": (p: { pin: string; index: number; optionId: string }) => void;
+  "lq.host": (p: { pin: string; action: LiveQuizHostAction; playerId?: string }) => void;
+}

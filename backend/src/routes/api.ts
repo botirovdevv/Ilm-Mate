@@ -27,6 +27,7 @@ import { weekOf } from "../leagues/week.js";
 import { createReport, ModError } from "../moderation/moderation.js";
 import { moderationRouter } from "./moderation.js";
 import { questionsRouter } from "./questions.js";
+import { liveRouter } from "./live.js";
 import { badgesOf } from "../badges/badges.js";
 
 export const api = Router();
@@ -421,5 +422,7 @@ api.use(teacherRouter);
 api.use("/tournaments", tournamentsRouter);
 // ---------- Community questions (PRD §5.5): routes/questions.ts ----------
 api.use("/questions", questionsRouter);
+// ---------- Live Quiz (Kahoot-style): routes/live.ts, src/livequiz/ ----------
+api.use("/live", liveRouter);
 // ---------- Moderation queue (/mod, moderator + admin) and admin panel (/admin): routes/moderation.ts, src/moderation/ ----------
 api.use(moderationRouter);

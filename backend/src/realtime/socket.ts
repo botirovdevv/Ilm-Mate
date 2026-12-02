@@ -10,6 +10,7 @@ import { Matchmaker } from "./matchmaker.js";
 import { Rematches } from "./rematch.js";
 import { Challenges } from "./challenges.js";
 import { setHub } from "./hub.js";
+import { answer as lqAnswer, getSession as lqSession, hostAction as lqHost, stateFor as lqState } from "../livequiz/livequiz.js";
 
 export function createRealtime(http: HttpServer) {
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(http, {
@@ -60,6 +61,17 @@ export function createRealtime(http: HttpServer) {
     socket.on("reaction.send", (p) => activeDuels.get(user.id)?.react(user.id, p.code));
     socket.on("client.focus_lost", () => activeDuels.get(user.id)?.focusLost(user.id));
     socket.on("duel.resign", () => activeDuels.get(user.id)?.resign(user.id));
+    // Live Quiz (src/livequiz/): watch re-sends my state; answers and host actions are validated there.
+    socket.on("lq.watch", (p) => {
+      const s = typeof p?.pin === "string" ? lqSession(p.pin) : undefined;
+      if (s && (s.host.id === user.id || s.players.has(user.id))) socket.emit("lq.state", lqState(s, user.id));
+    });
+    socket.on("lq.answer", (p) => {
+      if (typeof p?.pin === "string" && Number.isInteger(p.index) && typeof p.optionId === "string") lqAnswer(p.pin, user.id, p.index, p.optionId);
+    });
+    socket.on("lq.host", (p) => {
+      if (typeof p?.pin === "string" && ["start", "next", "end", "kick"].includes(p.action)) lqHost(p.pin, user.id, p.action, typeof p.playerId === "string" ? p.playerId : undefined);
+    });
     socket.on("disconnect", () => {
       // Keep the duel running (PRD §4.12: 30 s grace); only drop from the queue.
       if ((io.sockets.adapter.rooms.get(userRoom(user.id))?.size ?? 0) === 0) {
